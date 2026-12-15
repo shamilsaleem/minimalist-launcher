@@ -28,12 +28,16 @@ class SwipePager @JvmOverloads constructor(
 
     var onPageSettled: ((Int) -> Unit)? = null
 
+    var onSwipeDownOnHome: (() -> Unit)? = null
+
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val flingThreshold = ViewConfiguration.get(context).scaledMinimumFlingVelocity * 3
+    private val swipeDownThreshold = 48f * resources.displayMetrics.density
 
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
+    private var verticalGesture = false
     private var dragDirection = 0
     private var targetPage = -1
     private var animator: ValueAnimator? = null
@@ -80,6 +84,18 @@ class SwipePager @JvmOverloads constructor(
         animator?.end()
     }
 
+    override fun onDetachedFromWindow() {
+        animator?.removeAllListeners()
+        animator?.cancel()
+        animator = null
+        dragging = false
+        verticalGesture = false
+        targetPage = -1
+        dragDirection = 0
+        endVelocityTracker()
+        super.onDetachedFromWindow()
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -87,22 +103,29 @@ class SwipePager @JvmOverloads constructor(
                 downX = ev.x
                 downY = ev.y
                 dragging = false
+                verticalGesture = false
                 startVelocityTracker(ev)
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
                 velocityTracker?.addMovement(ev)
-                if (!dragging) {
+                if (!dragging && !verticalGesture) {
                     val dx = ev.x - downX
                     val dy = ev.y - downY
+                    if (currentPage == 0 && dy > swipeDownThreshold && dy > abs(dx) * 1.4f) {
+                        verticalGesture = true
+                        onSwipeDownOnHome?.invoke()
+                        return true
+                    }
                     if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.25f) {
                         startDrag(ev.x)
                         return true
                     }
                 }
-                return dragging
+                return dragging || verticalGesture
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                verticalGesture = false
                 endVelocityTracker()
                 return dragging
             }
@@ -117,14 +140,20 @@ class SwipePager @JvmOverloads constructor(
                 downX = ev.x
                 downY = ev.y
                 dragging = false
+                verticalGesture = false
                 startVelocityTracker(ev)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 velocityTracker?.addMovement(ev)
-                if (!dragging) {
+                if (!dragging && !verticalGesture) {
                     val dx = ev.x - downX
                     val dy = ev.y - downY
+                    if (currentPage == 0 && dy > swipeDownThreshold && dy > abs(dx) * 1.4f) {
+                        verticalGesture = true
+                        onSwipeDownOnHome?.invoke()
+                        return true
+                    }
                     if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.25f) startDrag(ev.x)
                 }
                 if (dragging) updateDrag(ev.x)
@@ -132,6 +161,7 @@ class SwipePager @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP -> {
                 velocityTracker?.addMovement(ev)
+                verticalGesture = false
                 if (dragging) {
                     velocityTracker?.computeCurrentVelocity(1000)
                     val vx = velocityTracker?.xVelocity ?: 0f
@@ -155,6 +185,7 @@ class SwipePager @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                verticalGesture = false
                 if (dragging) settle(commit = false)
                 endVelocityTracker()
                 return true
@@ -267,7 +298,6 @@ class SwipePager @JvmOverloads constructor(
             }
         })
         animator = anim
-        currentPage = page
         anim.start()
     }
 }

@@ -3,7 +3,7 @@
     <string name="app_name">Minimalist Launcher</string>
     <string name="search">Search</string>
     <string name="back">Back</string>
-    <string name="copy_suggestion">Copy suggestion</string>
+    <string name="use_suggestion">Use suggestion</string>
     <string name="launcher_settings">Launcher Settings</string>
     <string name="about">About</string>
     <string name="about_description">A lightweight, fast, open source Android launcher built with native Android only.</string>
@@ -39,13 +39,25 @@
     <string name="ai_provider_one">First AI button</string>
     <string name="ai_provider_two">Second AI button</string>
     <string name="wallpaper">Wallpaper</string>
+    <string name="wallpaper_black">Black</string>
+    <string name="wallpaper_image">Image</string>
     <string name="wallpaper_reset">Reset to black</string>
     <string name="wallpaper_intensity">Wallpaper intensity</string>
+    <string name="wallpaper_permission_failed">Could not keep access to this image</string>
     <string name="default_launcher_setting">Default launcher</string>
+    <string name="not_set">Not set</string>
+    <string name="usage_access_setting">Usage access</string>
+    <string name="granted">Granted</string>
+    <string name="not_granted">Not granted</string>
     <string name="choose_app">Choose app</string>
+    <string name="default_auto">Default (auto)</string>
+    <string name="app_not_found">App not found</string>
     <string name="close">Close</string>
     <string name="uninstall">Uninstall</string>
     <string name="app_info">App info</string>
     <string name="no_browser">No app found to open this link</string>
     <string name="percentage">%1$d%%</string>
+    <string name="screen_off_admin_label">Turn off screen</string>
+    <string name="screen_off_admin_description">Allows Minimalist Launcher to turn the screen off when you double tap the home screen.</string>
+    <string name="screen_off_admin_explanation">Enable this device admin permission so double tapping the home screen can turn the screen off.</string>
 </resources>

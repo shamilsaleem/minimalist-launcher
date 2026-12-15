@@ -5,10 +5,12 @@ import android.app.Activity
 import android.app.AlarmManager
 import android.app.Dialog
 import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
 import android.app.role.RoleManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -26,7 +28,9 @@ import android.os.Process
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.GestureDetector
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -49,6 +53,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -101,6 +106,12 @@ class MainActivity : Activity() {
     private var uiTypeface: Typeface = Typeface.DEFAULT
     private var tickCount = 0
     private var loadedWallpaperUri: String? = null
+    private var screenTimeGeneration = 0
+    private val circularIconCache = HashMap<String, Bitmap>()
+    private val dateFormats = HashMap<String, SimpleDateFormat>()
+
+    @Volatile
+    private var destroyed = false
 
     private var suggestions: MutableList<String> = ArrayList()
     private var suggestGeneration = 0
@@ -152,8 +163,8 @@ class MainActivity : Activity() {
     )
 
     private val repoListener: (List<AppEntry>) -> Unit = {
+        circularIconCache.clear()
         updateAppsList()
-        updateShortcuts()
         updateSearchResults()
     }
 
@@ -179,6 +190,7 @@ class MainActivity : Activity() {
         wallpaperDim = findViewById(R.id.wallpaperDim)
         pager = findViewById(R.id.pager)
         pager.onPageSettled = { page -> onPageSettled(page) }
+        pager.onSwipeDownOnHome = { expandQuickSettings() }
 
         clockView = findViewById(R.id.clock)
         dateView = findViewById(R.id.date)
@@ -291,7 +303,10 @@ class MainActivity : Activity() {
 
     private fun onPageSettled(page: Int) {
         hideKeyboard()
-        if (page == 0 && appsSearchInput.text.isNotEmpty()) appsSearchInput.setText("")
+        if (page == 0) {
+            if (appsSearchInput.text.isNotEmpty()) appsSearchInput.setText("")
+            resetAppsListScroll()
+        }
     }
 
     override fun onResume() {
@@ -300,7 +315,6 @@ class MainActivity : Activity() {
         updateClockAndDate()
         updateAlarm()
         updateAppsList()
-        updateShortcuts()
         refreshScreenTime()
         applyWallpaper()
         if (isDefaultLauncher()) {
@@ -320,15 +334,27 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        destroyed = true
+        suggestGeneration++
+        screenTimeGeneration++
         handler.removeCallbacksAndMessages(null)
+        pager.onPageSettled = null
+        pager.onSwipeDownOnHome = null
         repo.removeListener(repoListener)
         roleDialog?.dismiss()
+        roleDialog = null
         usageDialog?.dismiss()
+        usageDialog = null
         appMenuDialog?.dismiss()
+        appMenuDialog = null
+        val connection = suggestConnection
+        suggestConnection = null
+        connection?.disconnect()
         worker.shutdownNow()
         suggestWorker.shutdownNow()
-        suggestConnection?.disconnect()
+        circularIconCache.clear()
+        dateFormats.clear()
+        super.onDestroy()
     }
 
     override fun onBackPressed() {
@@ -361,6 +387,19 @@ class MainActivity : Activity() {
     private fun setupHome() {
         findViewById<View>(R.id.searchBar).setOnClickListener { openSearch() }
 
+        val homeRoot = findViewById<View>(R.id.homeRoot)
+        val doubleTapDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                turnScreenOff()
+                return true
+            }
+        })
+        homeRoot.setOnTouchListener { _, event ->
+            doubleTapDetector.onTouchEvent(event)
+            true
+        }
+
         screenTimeView.setOnClickListener {
             if (!hasUsageAccess()) {
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -386,16 +425,24 @@ class MainActivity : Activity() {
         searchAppsAdapter.notifyDataSetChanged()
     }
 
+    private fun formatDate(pattern: String, date: Date): String {
+        val locale = Locale.getDefault()
+        val key = "$pattern|${locale.toLanguageTag()}|${TimeZone.getDefault().id}"
+        val formatter = dateFormats.getOrPut(key) { SimpleDateFormat(pattern, locale) }
+        return formatter.format(date)
+    }
+
     private fun updateClockAndDate() {
         val now = Calendar.getInstance()
         val timePattern = if (Prefs.clock24(this)) "HH:mm" else "h:mm a"
-        val time = SimpleDateFormat(timePattern, Locale.getDefault()).format(now.time)
+        val time = formatDate(timePattern, now.time)
         if (clockView.text.toString() != time) clockView.text = time
 
-        val day = SimpleDateFormat("EEE", Locale.getDefault()).format(now.time).uppercase(Locale.getDefault())
+        val day = formatDate("EEE", now.time).uppercase(Locale.getDefault())
         val dayOfMonth = now.get(Calendar.DAY_OF_MONTH)
-        val month = SimpleDateFormat("MMMM", Locale.getDefault()).format(now.time)
-        dateView.text = getString(R.string.date_format, day, dayOfMonth, ordinal(dayOfMonth), month)
+        val month = formatDate("MMMM", now.time)
+        val dateText = getString(R.string.date_format, day, dayOfMonth, ordinal(dayOfMonth), month)
+        if (dateView.text.toString() != dateText) dateView.text = dateText
     }
 
     private fun ordinal(day: Int): String {
@@ -420,20 +467,24 @@ class MainActivity : Activity() {
             alarmRow.visibility = View.GONE
         } else {
             val pattern = if (Prefs.clock24(this)) "HH:mm" else "h:mm a"
-            alarmText.text = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(nextAlarm.triggerTime))
+            alarmText.text = formatDate(pattern, Date(nextAlarm.triggerTime))
             alarmRow.visibility = View.VISIBLE
         }
     }
 
     private fun refreshScreenTime() {
+        val generation = ++screenTimeGeneration
         if (!hasUsageAccess()) {
             screenTimeView.text = getString(R.string.screen_time_unavailable)
             return
         }
         worker.execute {
             val total = screenTimeToday()
+            if (destroyed) return@execute
             handler.post {
-                screenTimeView.text = getString(R.string.screen_time_value, formatDuration(total))
+                if (!destroyed && generation == screenTimeGeneration) {
+                    screenTimeView.text = getString(R.string.screen_time_value, formatDuration(total))
+                }
             }
         }
     }
@@ -462,8 +513,16 @@ class MainActivity : Activity() {
 
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
+                if (event.eventType == 16) { // SCREEN_NON_INTERACTIVE: screen off ends every open session
+                    for (began in resumedAt.values) {
+                        if (event.timeStamp > began) total += event.timeStamp - began
+                    }
+                    resumedAt.clear()
+                    continue
+                }
                 val pkg = event.packageName ?: continue
-                val key = pkg + "/" + (event.className ?: "")
+                val cls = event.className
+                val key = if (cls.isNullOrEmpty()) pkg else "$pkg/$cls"
                 when (event.eventType) {
                     UsageEvents.Event.MOVE_TO_FOREGROUND -> { // == ACTIVITY_RESUMED
                         if (pkg !in ignored) resumedAt[key] = event.timeStamp
@@ -471,12 +530,6 @@ class MainActivity : Activity() {
                     UsageEvents.Event.MOVE_TO_BACKGROUND -> { // == ACTIVITY_PAUSED
                         val began = resumedAt.remove(key)
                         if (began != null && event.timeStamp > began) total += event.timeStamp - began
-                    }
-                    16 -> { // SCREEN_NON_INTERACTIVE: screen off ends every open session
-                        for (began in resumedAt.values) {
-                            if (event.timeStamp > began) total += event.timeStamp - began
-                        }
-                        resumedAt.clear()
                     }
                 }
             }
@@ -509,18 +562,10 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ shortcuts
 
-    private fun updateShortcuts() {
-        for (slot in shortcutSlots) {
-            val cell = shortcutsContainer.getChildAt(shortcutSlots.indexOf(slot)) ?: continue
-            cell.findViewById<ImageView>(R.id.shortcutIcon).setImageResource(slot.iconRes)
-            cell.findViewById<TextView>(R.id.shortcutLabel).setText(slot.labelRes)
-        }
-    }
-
     private fun launchShortcut(slot: ShortcutSlot) {
         val entry = resolveShortcutEntry(slot)
         if (entry == null) {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            Toast.makeText(this, R.string.app_not_found, Toast.LENGTH_SHORT).show()
         } else {
             repo.launch(this, entry)
         }
@@ -530,6 +575,7 @@ class MainActivity : Activity() {
         val apps = repo.getApps().filter { !it.isSettings }
         val stored = Prefs.shortcut(this, slot.index)
         if (stored != null) {
+            apps.firstOrNull { it.key == stored }?.let { return it }
             apps.firstOrNull { "${it.packageName}/${it.activityName}" == stored }?.let { return it }
         }
         apps.firstOrNull { it.packageName in slot.knownPackages }?.let { return it }
@@ -614,9 +660,7 @@ class MainActivity : Activity() {
             allAppsBottomUp = searching
             appsList.setStackFromBottom(searching)
             if (searching) detachAppsFooter() else attachAppsFooter()
-            if (!searching) {
-                appsList.post { if (allAppsAdapter.count > 0) appsList.setSelection(0) }
-            }
+            if (!searching) resetAppsListScroll()
         }
         allAppsAdapter.setData(if (searching) filtered.reversed() else filtered)
         if (searching) scrollListToBottom(appsList, allAppsAdapter)
@@ -642,23 +686,62 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showApps(enterFromLeft: Boolean = false) {
-        if (pager.currentPage == 1) return
-        pager.showPage(1, animate = true, enterFromLeft = enterFromLeft)
-        hideKeyboard()
+    @SuppressLint("WrongConstant", "PrivateApi")
+    private fun expandQuickSettings() {
+        try {
+            val bar = getSystemService("statusbar")
+            val cls = Class.forName("android.app.StatusBarManager")
+            try {
+                cls.getMethod("expandSettingsPanel").invoke(bar)
+            } catch (_: Exception) {
+                cls.getMethod("expandNotificationsPanel").invoke(bar)
+            }
+        } catch (_: Exception) {
+            // Not supported on this device/ROM; ignore.
+        }
     }
 
-    private fun showHome(enterFromLeft: Boolean = true) {
+    private fun turnScreenOff() {
+        val admin = ComponentName(this, ScreenOffAdminReceiver::class.java)
+        val dpm = getSystemService(DevicePolicyManager::class.java)
+        if (dpm.isAdminActive(admin)) {
+            try {
+                dpm.lockNow()
+            } catch (_: SecurityException) {
+                Toast.makeText(this, R.string.screen_off_admin_description, Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        try {
+            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.screen_off_admin_explanation))
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.screen_off_admin_description, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun resetAppsListScroll() {
+        if (!::appsList.isInitialized || !::allAppsAdapter.isInitialized) return
+        if (allAppsAdapter.count > 0) appsList.setSelection(0)
+        appsList.post {
+            if (!destroyed && allAppsAdapter.count > 0) appsList.setSelection(0)
+        }
+    }
+
+    private fun showHome() {
         if (appsSearchInput.text.isNotEmpty()) appsSearchInput.setText("")
+        resetAppsListScroll()
         if (pager.currentPage == 0) return
-        pager.showPage(0, animate = true, enterFromLeft = enterFromLeft)
+        pager.showPage(0, animate = true)
         hideKeyboard()
     }
 
     // --------------------------------------------------------------- search
 
     private fun setupSearch() {
-        searchOverlay.setOnClickListener { closeSearch() }
         searchContent.setOnClickListener { } // Keep taps inside from closing the overlay.
 
         suggestionsList.adapter = suggestionsAdapter
@@ -733,7 +816,10 @@ class MainActivity : Activity() {
 
     private fun closeSearch() {
         suggestGeneration++
-        suggestConnection?.disconnect()
+        handler.removeCallbacksAndMessages(SUGGEST_TOKEN)
+        val connection = suggestConnection
+        suggestConnection = null
+        connection?.disconnect()
         searchOverlay.visibility = View.GONE
         searchInput.setText("")
         searchInput.clearFocus()
@@ -792,17 +878,24 @@ class MainActivity : Activity() {
 
     private fun fetchSuggestions(query: String, generation: Int) {
         suggestWorker.execute {
+            if (destroyed || generation != suggestGeneration) return@execute
             val result = ArrayList<String>()
             var connection: HttpURLConnection? = null
             try {
                 val encoded = URLEncoder.encode(query, "UTF-8")
                 val url = URL("https://suggestqueries.google.com/complete/search?client=firefox&hl=en&q=$encoded")
-                connection = url.openConnection() as HttpURLConnection
-                connection.connectTimeout = 2500
-                connection.readTimeout = 2500
-                connection.requestMethod = "GET"
-                suggestConnection = connection
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val opened = url.openConnection() as HttpURLConnection
+                connection = opened
+                if (destroyed || generation != suggestGeneration) {
+                    opened.disconnect()
+                    return@execute
+                }
+                opened.connectTimeout = 2500
+                opened.readTimeout = 2500
+                opened.requestMethod = "GET"
+                suggestConnection = opened
+                val body = opened.inputStream.bufferedReader().use { it.readText() }
+                if (destroyed || generation != suggestGeneration) return@execute
                 val root = JSONArray(body)
                 val items = root.optJSONArray(1)
                 if (items != null) {
@@ -815,9 +908,13 @@ class MainActivity : Activity() {
                 // Suggestions are a nice-to-have; failures are silent.
             } finally {
                 connection?.disconnect()
+                if (suggestConnection === connection) suggestConnection = null
             }
+            if (destroyed) return@execute
             handler.post {
-                if (generation == suggestGeneration && searchOverlay.visibility == View.VISIBLE) {
+                if (!destroyed && generation == suggestGeneration &&
+                    searchOverlay.visibility == View.VISIBLE
+                ) {
                     suggestions.clear()
                     suggestions.addAll(result)
                     suggestionsAdapter.notifyDataSetChanged()
@@ -866,12 +963,12 @@ class MainActivity : Activity() {
 
     private fun showAppMenu(entry: AppEntry) {
         if (entry.isSettings) return
+        appMenuDialog?.dismiss()
+        appMenuDialog = null
         val shortcuts = repo.shortcuts(entry)
         val dialog = Dialog(this)
         val view = layoutInflater.inflate(R.layout.dialog_app_menu, null, false)
-        view.findViewById<ImageView>(R.id.menuAppIcon).setImageBitmap(
-            UiUtil.circularIcon(entry.icon, UiUtil.dp(this, 42))
-        )
+        view.findViewById<ImageView>(R.id.menuAppIcon).setImageBitmap(appIcon(entry, 42))
         view.findViewById<TextView>(R.id.menuAppTitle).text = entry.label
 
         val shortcutsContainer = view.findViewById<LinearLayout>(R.id.menuShortcuts)
@@ -888,6 +985,7 @@ class MainActivity : Activity() {
             }
             row.setOnClickListener {
                 dialog.dismiss()
+                if (searchOverlay.visibility == View.VISIBLE) closeSearch()
                 if (pager.currentPage == 1) showHome()
                 repo.startShortcut(entry, shortcut)
             }
@@ -908,7 +1006,9 @@ class MainActivity : Activity() {
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.window?.setDimAmount(0.65f)
         dialog.setCanceledOnTouchOutside(true)
-        dialog.setOnDismissListener { appMenuDialog = null }
+        dialog.setOnDismissListener {
+            if (appMenuDialog === dialog) appMenuDialog = null
+        }
         dialog.show()
         val metrics = resources.displayMetrics
         val width = minOf((metrics.widthPixels * 0.9f).toInt(), UiUtil.dp(this, 380))
@@ -1010,6 +1110,13 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ wallpaper
 
+    private fun appIcon(entry: AppEntry, sizeDp: Int): Bitmap {
+        val px = UiUtil.dp(this, sizeDp)
+        return circularIconCache.getOrPut("${entry.key}@$px") {
+            UiUtil.circularIcon(entry.icon, px)
+        }
+    }
+
     private fun applyWallpaper() {
         val intensity = Prefs.wallpaperIntensity(this)
         val uriString = Prefs.wallpaperUri(this)
@@ -1021,33 +1128,40 @@ class MainActivity : Activity() {
             return
         }
         wallpaperDim.alpha = intensity / 100f
-        if (uriString == loadedWallpaperUri && wallpaper.visibility == View.VISIBLE) return
+        if (uriString == loadedWallpaperUri) return
         loadedWallpaperUri = uriString
         wallpaper.visibility = View.INVISIBLE
+        val maxWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val maxHeight = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         worker.execute {
-            val bitmap = loadWallpaperBitmap(Uri.parse(uriString))
+            val bitmap = loadWallpaperBitmap(Uri.parse(uriString), maxWidth, maxHeight)
+            if (destroyed) return@execute
             handler.post {
-                if (loadedWallpaperUri == uriString && bitmap != null) {
+                if (destroyed || loadedWallpaperUri != uriString) return@post
+                if (bitmap != null) {
                     wallpaper.setImageBitmap(bitmap)
                     wallpaper.visibility = View.VISIBLE
+                } else {
+                    loadedWallpaperUri = null
+                    wallpaper.setImageDrawable(null)
+                    wallpaper.visibility = View.GONE
                 }
             }
         }
     }
 
-    private fun loadWallpaperBitmap(uri: Uri): Bitmap? {
+    private fun loadWallpaperBitmap(uri: Uri, maxWidth: Int, maxHeight: Int): Bitmap? {
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            val metrics = resources.displayMetrics
             var sample = 1
-            while (bounds.outWidth / sample > metrics.widthPixels * 2 ||
-                bounds.outHeight / sample > metrics.heightPixels * 2
-            ) {
+            while (bounds.outWidth / sample > maxWidth || bounds.outHeight / sample > maxHeight) {
                 sample *= 2
             }
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (_: OutOfMemoryError) {
+            null
         } catch (_: Exception) {
             null
         }
@@ -1077,8 +1191,7 @@ class MainActivity : Activity() {
             name.typeface = uiTypeface
             if (!searchStyle) {
                 val iconView = view.findViewById<ImageView>(R.id.appIcon)
-                val px = UiUtil.dp(this@MainActivity, 30)
-                iconView.setImageBitmap(UiUtil.circularIcon(entry.icon, px))
+                iconView.setImageBitmap(appIcon(entry, 30))
             }
             return view
         }

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.view.View
@@ -33,8 +34,7 @@ object UiUtil {
     }
 
     /**
-     * Crops an app icon to a circle. The source drawable is rendered into a
-     * small bitmap once per bind, which keeps scrolling cheap.
+     * Crops an app icon to a circle. Callers cache the result per app and size.
      */
     fun circularIcon(source: Drawable?, sizePx: Int): Bitmap {
         val size = max(sizePx, 1)
@@ -45,8 +45,10 @@ object UiUtil {
         }
         canvas.clipPath(circle)
         if (source != null) {
+            val oldBounds = Rect(source.bounds)
             source.setBounds(0, 0, size, size)
             source.draw(canvas)
+            source.bounds = oldBounds
         } else {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.color = Color.rgb(48, 48, 48)

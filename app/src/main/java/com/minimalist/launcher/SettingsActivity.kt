@@ -2,6 +2,7 @@ package com.minimalist.launcher
 
 import android.app.Activity
 import android.app.AppOpsManager
+import android.app.Dialog
 import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
@@ -13,11 +14,13 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 
 class SettingsActivity : Activity() {
 
     private lateinit var container: LinearLayout
     private lateinit var repo: AppRepository
+    private val dialogs = ArrayList<Dialog>()
 
     private val repoListener: (List<AppEntry>) -> Unit = { buildRows() }
 
@@ -40,8 +43,13 @@ class SettingsActivity : Activity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        for (dialog in dialogs.toList()) {
+            dialog.setOnDismissListener(null)
+            if (dialog.isShowing) dialog.dismiss()
+        }
+        dialogs.clear()
         repo.removeListener(repoListener)
+        super.onDestroy()
     }
 
     private fun applyFont() {
@@ -83,24 +91,24 @@ class SettingsActivity : Activity() {
 
         addRow(
             getString(R.string.wallpaper),
-            if (Prefs.wallpaperUri(this) == null) "Black" else "Image"
+            getString(
+                if (Prefs.wallpaperUri(this) == null) R.string.wallpaper_black
+                else R.string.wallpaper_image
+            )
         ) { chooseWallpaper() }
 
-        addRow(getString(R.string.wallpaper_reset), "") {
-            Prefs.setWallpaperUri(this, null)
-            buildRows()
-        }
+        addRow(getString(R.string.wallpaper_reset), "") { resetWallpaper() }
 
         addIntensityRow()
 
         addRow(
             getString(R.string.default_launcher_setting),
-            if (isDefaultLauncher()) "Set" else "Not set"
+            getString(if (isDefaultLauncher()) R.string.set else R.string.not_set)
         ) { requestDefaultLauncher() }
 
         addRow(
-            "Usage access",
-            if (hasUsageAccess()) "Granted" else "Not granted"
+            getString(R.string.usage_access_setting),
+            getString(if (hasUsageAccess()) R.string.granted else R.string.not_granted)
         ) {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }
@@ -108,6 +116,7 @@ class SettingsActivity : Activity() {
         addRow(getString(R.string.about), "") {
             startActivity(Intent(this, AboutActivity::class.java))
         }
+        applyFont()
     }
 
     private fun addRow(title: String, value: String, onClick: () -> Unit) {
@@ -165,10 +174,24 @@ class SettingsActivity : Activity() {
         else -> getString(R.string.font_system)
     }
 
+    private fun entryMatchesStored(entry: AppEntry, stored: String): Boolean =
+        entry.key == stored || "${entry.packageName}/${entry.activityName}" == stored
+
     private fun shortcutLabel(index: Int, apps: List<AppEntry>): String {
         val stored = Prefs.shortcut(this, index) ?: return getString(R.string.choose_app)
-        return apps.firstOrNull { "${it.packageName}/${it.activityName}" == stored }?.label
+        return apps.firstOrNull { entryMatchesStored(it, stored) }?.label
             ?: getString(R.string.choose_app)
+    }
+
+    private fun showChooser(
+        title: String,
+        choices: List<ThemedDialogs.Choice>,
+        selectedIndex: Int,
+        onSelect: (Int) -> Unit
+    ) {
+        val dialog = ThemedDialogs.showChooser(this, title, choices, selectedIndex, onSelect)
+        dialogs.add(dialog)
+        dialog.setOnDismissListener { dialogs.remove(dialog) }
     }
 
     private fun showClockFormatDialog() {
@@ -177,7 +200,7 @@ class SettingsActivity : Activity() {
             ThemedDialogs.Choice(getString(R.string.clock_12))
         )
         val checked = if (Prefs.clock24(this)) 0 else 1
-        ThemedDialogs.showChooser(this, getString(R.string.clock_format), choices, checked) { which ->
+        showChooser(getString(R.string.clock_format), choices, checked) { which ->
             Prefs.setClock24(this, which == 0)
             buildRows()
         }
@@ -193,15 +216,13 @@ class SettingsActivity : Activity() {
         val currentId = if (clock) Prefs.clockFontId(this) else Prefs.uiFontId(this)
         val checked = ids.indexOf(currentId).coerceAtLeast(0)
         val choices = names.map { ThemedDialogs.Choice(it) }
-        ThemedDialogs.showChooser(
-            this,
+        showChooser(
             getString(if (clock) R.string.clock_font else R.string.interface_font),
             choices,
             checked
         ) { which ->
             if (clock) Prefs.setClockFontId(this, ids[which]) else Prefs.setUiFontId(this, ids[which])
             buildRows()
-            applyFont()
         }
     }
 
@@ -209,7 +230,7 @@ class SettingsActivity : Activity() {
         val engines = Providers.searchEngines
         val choices = engines.map { ThemedDialogs.Choice(it.name) }
         val checked = engines.indexOfFirst { it.id == Prefs.searchEngineId(this) }.coerceAtLeast(0)
-        ThemedDialogs.showChooser(this, getString(R.string.search_engine), choices, checked) { which ->
+        showChooser(getString(R.string.search_engine), choices, checked) { which ->
             Prefs.setSearchEngineId(this, engines[which].id)
             buildRows()
         }
@@ -220,8 +241,7 @@ class SettingsActivity : Activity() {
         val currentId = if (first) Prefs.aiOneId(this) else Prefs.aiTwoId(this)
         val checked = providers.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
         val choices = providers.map { ThemedDialogs.Choice(it.name, it.iconRes) }
-        ThemedDialogs.showChooser(
-            this,
+        showChooser(
             getString(if (first) R.string.ai_provider_one else R.string.ai_provider_two),
             choices,
             checked
@@ -237,18 +257,17 @@ class SettingsActivity : Activity() {
         val selected = if (stored == null) {
             0
         } else {
-            val found = apps.indexOfFirst { "${it.packageName}/${it.activityName}" == stored }
+            val found = apps.indexOfFirst { entryMatchesStored(it, stored) }
             if (found >= 0) found + 1 else 0
         }
         val choices = ArrayList<ThemedDialogs.Choice>()
-        choices.add(ThemedDialogs.Choice("Default (auto)"))
+        choices.add(ThemedDialogs.Choice(getString(R.string.default_auto)))
         for (entry in apps) choices.add(ThemedDialogs.Choice(entry.label))
-        ThemedDialogs.showChooser(this, getString(R.string.choose_app), choices, selected) { which ->
+        showChooser(getString(R.string.choose_app), choices, selected) { which ->
             if (which == 0) {
                 Prefs.setShortcut(this, index, null)
             } else {
-                val entry = apps[which - 1]
-                Prefs.setShortcut(this, index, "${entry.packageName}/${entry.activityName}")
+                Prefs.setShortcut(this, index, apps[which - 1].key)
             }
             buildRows()
         }
@@ -258,12 +277,32 @@ class SettingsActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         try {
             startActivityForResult(intent, REQ_IMAGE)
         } catch (_: Exception) {
             // No document picker available.
         }
+    }
+
+    private fun releaseWallpaperPermission(uriString: String?) {
+        if (uriString == null) return
+        try {
+            contentResolver.releasePersistableUriPermission(
+                Uri.parse(uriString),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {
+            // The grant may not be persistable or may already be gone.
+        }
+    }
+
+    private fun resetWallpaper() {
+        val old = Prefs.wallpaperUri(this)
+        Prefs.setWallpaperUri(this, null)
+        releaseWallpaperPermission(old)
+        buildRows()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -273,9 +312,15 @@ class SettingsActivity : Activity() {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: SecurityException) {
-                // Some providers do not offer a persistable grant.
+                Toast.makeText(this, R.string.wallpaper_permission_failed, Toast.LENGTH_SHORT).show()
+                return
+            } catch (_: Exception) {
+                Toast.makeText(this, R.string.wallpaper_permission_failed, Toast.LENGTH_SHORT).show()
+                return
             }
+            val old = Prefs.wallpaperUri(this)
             Prefs.setWallpaperUri(this, uri.toString())
+            if (old != uri.toString()) releaseWallpaperPermission(old)
             buildRows()
         }
     }

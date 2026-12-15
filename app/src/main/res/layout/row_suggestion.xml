@@ -26,7 +26,7 @@
         android:layout_width="34dp"
         android:layout_height="34dp"
         android:background="@drawable/bg_row"
-        android:contentDescription="@string/copy_suggestion"
+        android:contentDescription="@string/use_suggestion"
         android:padding="8dp"
         android:src="@drawable/ic_arrow" />
 </LinearLayout>

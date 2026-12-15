@@ -8,7 +8,8 @@ analytics, no tracking and no third party libraries.
 ## Features
 
 - **Home screen** with a large clock, the date (`SAT 13th December`), the next
-  alarm and today's screen time.
+  alarm and today's screen time. Double tap the empty home area to turn the
+  screen off; swipe down on Home to open Android quick settings.
 - **Four shortcuts** for Phone, Messages, Calculator and Pay. The app behind
   each shortcut is configurable.
 - **Search** from the bottom bar: Google-style suggestions, two configurable AI
@@ -82,9 +83,12 @@ It can also be granted later from Launcher Settings.
 ```
 app/src/main/java/com/minimalist/launcher/
   MainActivity.kt        Home, All Apps, search overlay and gestures
+  SwipePager.kt          Two-page circular pager and swipe gestures
   AppRepository.kt       Cached app list across profiles, package callbacks
   SettingsActivity.kt    Launcher Settings
   AboutActivity.kt       About screen
+  ScreenOffAdminReceiver.kt  Device admin used for double-tap screen off
+  ThemedDialogs.kt       Themed message and chooser dialogs
   Prefs.kt               SharedPreferences access
   Providers.kt           Built-in search engines and AI providers
   AppEntry.kt            An installed activity

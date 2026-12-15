@@ -135,7 +135,7 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
             // Keep the LauncherApps result if the fallback is unavailable.
         }
 
-        // Launcher Settings behaves like an app in search results and in the app menu.
+        // Launcher Settings behaves like an app in search results.
         result.add(
             AppEntry(
                 label = appContext.getString(R.string.launcher_settings),
@@ -179,6 +179,7 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
         for (intent in intents) {
             try {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                intent.putExtra(Intent.EXTRA_USER, entry.user)
                 context.startActivity(intent)
                 return
             } catch (_: Exception) {
@@ -190,9 +191,14 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
 
     fun appInfo(context: Context, entry: AppEntry) {
         try {
-            context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${entry.packageName}"))
-            )
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${entry.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(Intent.EXTRA_USER, entry.user)
+            }
+            context.startActivity(intent)
         } catch (_: Exception) {
             Toast.makeText(context, entry.label, Toast.LENGTH_SHORT).show()
         }

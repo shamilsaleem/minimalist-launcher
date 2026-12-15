@@ -23,7 +23,9 @@ class MaxHeightListView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (maxHeight > 0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+        val mode = MeasureSpec.getMode(heightMeasureSpec)
+        val size = MeasureSpec.getSize(heightMeasureSpec)
+        if (maxHeight > 0 && (mode == MeasureSpec.UNSPECIFIED || size > maxHeight)) {
             val bounded = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST)
             super.onMeasure(widthMeasureSpec, bounded)
         } else {
