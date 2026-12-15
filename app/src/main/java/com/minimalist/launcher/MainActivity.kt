@@ -313,7 +313,7 @@ class MainActivity : Activity() {
         val day = SimpleDateFormat("EEE", Locale.getDefault()).format(now.time).uppercase(Locale.getDefault())
         val dayOfMonth = now.get(Calendar.DAY_OF_MONTH)
         val month = SimpleDateFormat("MMMM", Locale.getDefault()).format(now.time)
-        dateView.text = "$day $dayOfMonth${ordinal(dayOfMonth)} $month"
+        dateView.text = getString(R.string.date_format, day, dayOfMonth, ordinal(dayOfMonth), month)
     }
 
     private fun ordinal(day: Int): String {
@@ -351,7 +351,7 @@ class MainActivity : Activity() {
         worker.execute {
             val total = screenTimeToday()
             handler.post {
-                screenTimeView.text = "Screen time  ${formatDuration(total)}"
+                screenTimeView.text = getString(R.string.screen_time_value, formatDuration(total))
             }
         }
     }

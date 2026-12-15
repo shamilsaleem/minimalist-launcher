@@ -20,8 +20,9 @@
     <string name="usage_access_title">Screen time access</string>
     <string name="usage_access_message">Allow usage access so Minimalist Launcher can show your screen time.</string>
     <string name="grant">Grant</string>
-    <string name="screen_time">Screen time</string>
+    <string name="screen_time_value">Screen time  %1$s</string>
     <string name="screen_time_unavailable">Screen time  --</string>
+    <string name="date_format">%1$s %2$d%3$s %4$s</string>
     <string name="clock_format">Clock format</string>
     <string name="clock_24">24 hour</string>
     <string name="clock_12">12 hour</string>
@@ -30,7 +31,6 @@
     <string name="font_system">System</string>
     <string name="font_inter">Inter</string>
     <string name="font_outfit">Outfit</string>
-    <string name="home_shortcuts">Home shortcuts</string>
     <string name="shortcut_phone">Phone</string>
     <string name="shortcut_messages">Messages</string>
     <string name="shortcut_calculator">Calculator</string>
@@ -39,7 +39,6 @@
     <string name="ai_provider_one">First AI button</string>
     <string name="ai_provider_two">Second AI button</string>
     <string name="wallpaper">Wallpaper</string>
-    <string name="wallpaper_choose">Choose image</string>
     <string name="wallpaper_reset">Reset to black</string>
     <string name="wallpaper_intensity">Wallpaper intensity</string>
     <string name="default_launcher_setting">Default launcher</string>
@@ -47,7 +46,6 @@
     <string name="close">Close</string>
     <string name="uninstall">Uninstall</string>
     <string name="app_info">App info</string>
-    <string name="open">Open</string>
     <string name="no_browser">No app found to open this link</string>
     <string name="percentage">%1$d%%</string>
 </resources>

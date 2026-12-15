@@ -135,7 +135,7 @@ class SettingsActivity : Activity() {
             textSize = 16f
         }
         val value = TextView(this).apply {
-            text = "${Prefs.wallpaperIntensity(this@SettingsActivity)}%"
+            text = getString(R.string.percentage, Prefs.wallpaperIntensity(this@SettingsActivity))
             setTextColor(0xB3FFFFFF.toInt())
             textSize = 14f
         }
@@ -147,7 +147,7 @@ class SettingsActivity : Activity() {
             progress = Prefs.wallpaperIntensity(this@SettingsActivity)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    value.text = "$progress%"
+                    value.text = getString(R.string.percentage, progress)
                     if (fromUser) Prefs.setWallpaperIntensity(this@SettingsActivity, progress)
                 }
 
