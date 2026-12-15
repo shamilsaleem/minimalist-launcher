@@ -31,8 +31,11 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.LruCache
+import android.view.GestureDetector
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -57,6 +60,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 
 class MainActivity : Activity() {
 
@@ -134,6 +138,7 @@ class MainActivity : Activity() {
     private var suggestGeneration = 0
     private val suggestConnection = AtomicReference<HttpURLConnection?>(null)
     private var timeReceiverRegistered = false
+    private var hasHomeDoubleTap = false
 
     private data class ShortcutSlot(
         val index: Int,
@@ -451,14 +456,39 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- home
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun setupHome() {
-        homePage.setOnLongClickListener {
-            if (pager.currentPage != 0 || searchOverlay.visibility == View.VISIBLE) {
-                return@setOnLongClickListener false
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        var tapDownX = 0f
+        var tapDownY = 0f
+        val homeDoubleTapDetector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+
+                override fun onDoubleTapEvent(e: MotionEvent): Boolean {
+                    if (e.actionMasked == MotionEvent.ACTION_UP &&
+                        pager.currentPage == 0 &&
+                        searchOverlay.visibility != View.VISIBLE &&
+                        abs(e.x - tapDownX) <= touchSlop &&
+                        abs(e.y - tapDownY) <= touchSlop
+                    ) {
+                        return launchHomeDoubleTap()
+                    }
+                    return false
+                }
             }
-            launchHomeLongPress()
+        )
+        homePage.setOnTouchListener { _, event ->
+            if (!hasHomeDoubleTap) return@setOnTouchListener false
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                tapDownX = event.x
+                tapDownY = event.y
+            }
+            homeDoubleTapDetector.onTouchEvent(event)
+            true
         }
-        homePage.isLongClickable = Prefs.homeLongPressApp(this) != null
+        hasHomeDoubleTap = Prefs.homeDoubleTapApp(this) != null
 
         findViewById<View>(R.id.searchBar).setOnClickListener { openSearch() }
 
@@ -493,7 +523,7 @@ class MainActivity : Activity() {
             clockView.letterSpacing = -0.02f
         }
         updateAiButtons()
-        homePage.isLongClickable = Prefs.homeLongPressApp(this) != null
+        hasHomeDoubleTap = Prefs.homeDoubleTapApp(this) != null
         if (uiFontChanged) {
             allAppsAdapter.notifyDataSetChanged()
             searchAppsAdapter.notifyDataSetChanged()
@@ -683,8 +713,8 @@ class MainActivity : Activity() {
         apps.firstOrNull { it.key == stored }
             ?: apps.firstOrNull { "${it.packageName}/${it.activityName}" == stored }
 
-    private fun launchHomeLongPress(): Boolean {
-        val stored = Prefs.homeLongPressApp(this) ?: return false
+    private fun launchHomeDoubleTap(): Boolean {
+        val stored = Prefs.homeDoubleTapApp(this) ?: return false
         val entry = findAppByKey(repo.getApps().filter { !it.isSettings }, stored)
         if (entry == null) {
             Toast.makeText(this, R.string.app_not_found, Toast.LENGTH_SHORT).show()

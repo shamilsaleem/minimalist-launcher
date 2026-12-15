@@ -36,7 +36,7 @@
     <string name="shortcut_messages">Messages</string>
     <string name="shortcut_calculator">Calculator</string>
     <string name="shortcut_pay">Pay</string>
-    <string name="home_long_press">Press and hold home</string>
+    <string name="home_double_tap">Double tap home</string>
     <string name="none">None</string>
     <string name="search_engine">Search engine</string>
     <string name="ai_provider_one">First AI button</string>
@@ -53,6 +53,7 @@
     <string name="granted">Granted</string>
     <string name="not_granted">Not granted</string>
     <string name="choose_app">Choose app</string>
+    <string name="choose_shortcut_app">Choose %1$s app</string>
     <string name="default_auto">Default (auto)</string>
     <string name="app_not_found">App not found</string>
     <string name="profile_work">Work</string>

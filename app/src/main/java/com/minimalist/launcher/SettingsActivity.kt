@@ -99,7 +99,7 @@ class SettingsActivity : Activity() {
         for (slot in SHORTCUTS) {
             addRow(getString(slot.labelRes), { shortcutLabel(slot.index) }) {
                 showAppPicker(
-                    title = getString(R.string.choose_app),
+                    title = getString(R.string.choose_shortcut_app, getString(slot.labelRes)),
                     noneLabel = getString(R.string.default_auto),
                     stored = Prefs.shortcut(this, slot.index)
                 ) { selected ->
@@ -108,13 +108,13 @@ class SettingsActivity : Activity() {
             }
         }
 
-        addRow(getString(R.string.home_long_press), { homeLongPressLabel() }) {
+        addRow(getString(R.string.home_double_tap), { homeDoubleTapLabel() }) {
             showAppPicker(
-                title = getString(R.string.home_long_press),
+                title = getString(R.string.home_double_tap),
                 noneLabel = getString(R.string.none),
-                stored = Prefs.homeLongPressApp(this)
+                stored = Prefs.homeDoubleTapApp(this)
             ) { selected ->
-                Prefs.setHomeLongPressApp(this, selected)
+                Prefs.setHomeDoubleTapApp(this, selected)
             }
         }
 
@@ -234,8 +234,8 @@ class SettingsActivity : Activity() {
     private fun shortcutLabel(index: Int): String =
         appLabel(Prefs.shortcut(this, index), R.string.choose_app)
 
-    private fun homeLongPressLabel(): String =
-        appLabel(Prefs.homeLongPressApp(this), R.string.none)
+    private fun homeDoubleTapLabel(): String =
+        appLabel(Prefs.homeDoubleTapApp(this), R.string.none)
 
     private fun showChooser(
         title: String,

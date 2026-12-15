@@ -20,7 +20,7 @@ object Prefs {
     private const val KEY_ROLE_COMPLETED = "role_completed"
     private const val KEY_USAGE_ASKED = "usage_asked"
     private const val KEY_SHORTCUT_PREFIX = "shortcut_"
-    private const val KEY_HOME_LONG_PRESS = "home_long_press"
+    private const val KEY_HOME_DOUBLE_TAP = "home_double_tap"
 
     fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -86,13 +86,13 @@ object Prefs {
         editor.apply()
     }
 
-    fun homeLongPressApp(context: Context): String? =
-        prefs(context).getString(KEY_HOME_LONG_PRESS, null)
+    fun homeDoubleTapApp(context: Context): String? =
+        prefs(context).getString(KEY_HOME_DOUBLE_TAP, null)
 
-    fun setHomeLongPressApp(context: Context, component: String?) {
+    fun setHomeDoubleTapApp(context: Context, component: String?) {
         val editor = prefs(context).edit()
-        if (component == null) editor.remove(KEY_HOME_LONG_PRESS)
-        else editor.putString(KEY_HOME_LONG_PRESS, component)
+        if (component == null) editor.remove(KEY_HOME_DOUBLE_TAP)
+        else editor.putString(KEY_HOME_DOUBLE_TAP, component)
         editor.apply()
     }
 
