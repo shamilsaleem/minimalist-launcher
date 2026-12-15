@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep system bar backgrounds black instead of the Android 15 edge-to-edge default. -->
+    <style name="Theme.Minimalist" parent="@style/ThemeMinimalistBase">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
