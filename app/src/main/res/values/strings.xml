@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Minimalist Launcher</string>
     <string name="search">Search</string>
+    <string name="search_home">Search or Ask AI</string>
     <string name="back">Back</string>
     <string name="use_suggestion">Use suggestion</string>
     <string name="launcher_settings">Launcher Settings</string>
@@ -35,6 +36,8 @@
     <string name="shortcut_messages">Messages</string>
     <string name="shortcut_calculator">Calculator</string>
     <string name="shortcut_pay">Pay</string>
+    <string name="home_long_press">Press and hold home</string>
+    <string name="none">None</string>
     <string name="search_engine">Search engine</string>
     <string name="ai_provider_one">First AI button</string>
     <string name="ai_provider_two">Second AI button</string>

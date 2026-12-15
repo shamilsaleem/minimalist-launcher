@@ -98,7 +98,23 @@ class SettingsActivity : Activity() {
 
         for (slot in SHORTCUTS) {
             addRow(getString(slot.labelRes), { shortcutLabel(slot.index) }) {
-                showAppPicker(slot.index)
+                showAppPicker(
+                    title = getString(R.string.choose_app),
+                    noneLabel = getString(R.string.default_auto),
+                    stored = Prefs.shortcut(this, slot.index)
+                ) { selected ->
+                    Prefs.setShortcut(this, slot.index, selected)
+                }
+            }
+        }
+
+        addRow(getString(R.string.home_long_press), { homeLongPressLabel() }) {
+            showAppPicker(
+                title = getString(R.string.home_long_press),
+                noneLabel = getString(R.string.none),
+                stored = Prefs.homeLongPressApp(this)
+            ) { selected ->
+                Prefs.setHomeLongPressApp(this, selected)
             }
         }
 
@@ -209,11 +225,17 @@ class SettingsActivity : Activity() {
     private fun entryMatchesStored(entry: AppEntry, stored: String): Boolean =
         entry.key == stored || "${entry.packageName}/${entry.activityName}" == stored
 
-    private fun shortcutLabel(index: Int): String {
-        val stored = Prefs.shortcut(this, index) ?: return getString(R.string.choose_app)
+    private fun appLabel(stored: String?, fallbackRes: Int): String {
+        if (stored == null) return getString(fallbackRes)
         return currentApps.firstOrNull { entryMatchesStored(it, stored) }?.displayLabel()
-            ?: getString(R.string.choose_app)
+            ?: getString(fallbackRes)
     }
+
+    private fun shortcutLabel(index: Int): String =
+        appLabel(Prefs.shortcut(this, index), R.string.choose_app)
+
+    private fun homeLongPressLabel(): String =
+        appLabel(Prefs.homeLongPressApp(this), R.string.none)
 
     private fun showChooser(
         title: String,
@@ -284,24 +306,24 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun showAppPicker(index: Int) {
+    private fun showAppPicker(
+        title: String,
+        noneLabel: String,
+        stored: String?,
+        onSave: (String?) -> Unit
+    ) {
         val apps = currentApps
-        val stored = Prefs.shortcut(this, index)
         val selected = if (stored == null) {
             0
         } else {
             val found = apps.indexOfFirst { entryMatchesStored(it, stored) }
             if (found >= 0) found + 1 else 0
         }
-        val choices = ArrayList<ThemedDialogs.Choice>()
-        choices.add(ThemedDialogs.Choice(getString(R.string.default_auto)))
+        val choices = ArrayList<ThemedDialogs.Choice>(apps.size + 1)
+        choices.add(ThemedDialogs.Choice(noneLabel))
         for (entry in apps) choices.add(ThemedDialogs.Choice(entry.displayLabel()))
-        showChooser(getString(R.string.choose_app), choices, selected) { which ->
-            if (which == 0) {
-                Prefs.setShortcut(this, index, null)
-            } else {
-                Prefs.setShortcut(this, index, apps[which - 1].key)
-            }
+        showChooser(title, choices, selected) { which ->
+            onSave(if (which == 0) null else apps[which - 1].key)
             refreshRows()
         }
     }

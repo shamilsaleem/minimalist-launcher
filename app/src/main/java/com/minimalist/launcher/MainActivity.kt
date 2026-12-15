@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     private lateinit var wallpaper: ImageView
     private lateinit var wallpaperDim: View
     private lateinit var pager: SwipePager
+    private lateinit var homePage: View
 
     private lateinit var clockView: TextView
     private lateinit var dateView: TextView
@@ -207,6 +208,7 @@ class MainActivity : Activity() {
         pager = findViewById(R.id.pager)
         pager.onPageSettled = { page -> onPageSettled(page) }
         pager.onSwipeDownOnHome = { expandQuickSettings() }
+        homePage = findViewById(R.id.homePage)
 
         clockView = findViewById(R.id.clock)
         dateView = findViewById(R.id.date)
@@ -450,6 +452,14 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- home
 
     private fun setupHome() {
+        homePage.setOnLongClickListener {
+            if (pager.currentPage != 0 || searchOverlay.visibility == View.VISIBLE) {
+                return@setOnLongClickListener false
+            }
+            launchHomeLongPress()
+        }
+        homePage.isLongClickable = Prefs.homeLongPressApp(this) != null
+
         findViewById<View>(R.id.searchBar).setOnClickListener { openSearch() }
 
         screenTimeView.setOnClickListener {
@@ -483,6 +493,7 @@ class MainActivity : Activity() {
             clockView.letterSpacing = -0.02f
         }
         updateAiButtons()
+        homePage.isLongClickable = Prefs.homeLongPressApp(this) != null
         if (uiFontChanged) {
             allAppsAdapter.notifyDataSetChanged()
             searchAppsAdapter.notifyDataSetChanged()
@@ -668,12 +679,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun findAppByKey(apps: List<AppEntry>, stored: String): AppEntry? =
+        apps.firstOrNull { it.key == stored }
+            ?: apps.firstOrNull { "${it.packageName}/${it.activityName}" == stored }
+
+    private fun launchHomeLongPress(): Boolean {
+        val stored = Prefs.homeLongPressApp(this) ?: return false
+        val entry = findAppByKey(repo.getApps().filter { !it.isSettings }, stored)
+        if (entry == null) {
+            Toast.makeText(this, R.string.app_not_found, Toast.LENGTH_SHORT).show()
+        } else {
+            repo.launch(this, entry)
+        }
+        return true
+    }
+
     private fun resolveShortcutEntry(slot: ShortcutSlot): AppEntry? {
         val apps = repo.getApps().filter { !it.isSettings }
         val stored = Prefs.shortcut(this, slot.index)
         if (stored != null) {
-            apps.firstOrNull { it.key == stored }?.let { return it }
-            apps.firstOrNull { "${it.packageName}/${it.activityName}" == stored }?.let { return it }
+            findAppByKey(apps, stored)?.let { return it }
         }
         apps.firstOrNull { it.packageName in slot.knownPackages }?.let { return it }
         return apps.firstOrNull { entry ->
