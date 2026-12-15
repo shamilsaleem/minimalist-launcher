@@ -655,7 +655,7 @@ class MainActivity : Activity() {
         val query = appsSearchInput.text.toString().trim()
         val all = repo.getApps().filter { !it.isSettings }
         val searching = query.isNotEmpty()
-        val filtered = if (searching) all.filter { it.label.contains(query, true) } else all
+        val filtered = if (searching) all.filter { it.displayLabel().contains(query, true) } else all
         if (searching != allAppsBottomUp) {
             allAppsBottomUp = searching
             appsList.setStackFromBottom(searching)
@@ -851,7 +851,7 @@ class MainActivity : Activity() {
             noAppsView.visibility = View.GONE
             return
         }
-        val results = repo.getApps().filter { it.label.contains(query, true) }
+        val results = repo.getApps().filter { it.displayLabel().contains(query, true) }
         searchAppsAdapter.setData(results.reversed())
         noAppsView.visibility = if (results.isEmpty()) View.VISIBLE else View.GONE
         if (results.isNotEmpty()) scrollListToBottom(searchAppsList, searchAppsAdapter)
@@ -969,7 +969,7 @@ class MainActivity : Activity() {
         val dialog = Dialog(this)
         val view = layoutInflater.inflate(R.layout.dialog_app_menu, null, false)
         view.findViewById<ImageView>(R.id.menuAppIcon).setImageBitmap(appIcon(entry, 42))
-        view.findViewById<TextView>(R.id.menuAppTitle).text = entry.label
+        view.findViewById<TextView>(R.id.menuAppTitle).text = entry.displayLabel()
 
         val shortcutsContainer = view.findViewById<LinearLayout>(R.id.menuShortcuts)
         for (shortcut in shortcuts) {
@@ -1187,12 +1187,10 @@ class MainActivity : Activity() {
                 .inflate(if (searchStyle) R.layout.row_search_app else R.layout.row_app, parent, false)
             val entry = data[position]
             val name = view.findViewById<TextView>(R.id.appName)
-            name.text = entry.label
+            name.text = entry.displayLabel()
             name.typeface = uiTypeface
-            if (!searchStyle) {
-                val iconView = view.findViewById<ImageView>(R.id.appIcon)
-                iconView.setImageBitmap(appIcon(entry, 30))
-            }
+            val iconView = view.findViewById<ImageView>(R.id.appIcon)
+            iconView.setImageBitmap(appIcon(entry, if (searchStyle) 24 else 30))
             return view
         }
     }

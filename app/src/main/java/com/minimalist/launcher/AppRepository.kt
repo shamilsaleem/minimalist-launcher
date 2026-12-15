@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
+import android.os.UserManager
 import android.provider.Settings
 import android.widget.Toast
 import java.util.Locale
@@ -70,6 +71,27 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
         val seen = HashSet<String>()
         val ownPackage = appContext.packageName
         val density = appContext.resources.displayMetrics.densityDpi
+        val currentUser = Process.myUserHandle()
+        val userManager = appContext.getSystemService(UserManager::class.java)
+        fun profileTagFor(user: UserHandle): String? {
+            if (user == currentUser) return null
+            val managed: Boolean? = try {
+                val method = UserManager::class.java.getMethod(
+                    "isManagedProfile",
+                    Int::class.javaPrimitiveType
+                )
+                method.invoke(userManager, user.hashCode()) as? Boolean
+            } catch (_: Throwable) {
+                null
+            }
+            return appContext.getString(
+                when (managed) {
+                    true -> R.string.profile_work
+                    false -> R.string.profile_clone
+                    null -> R.string.profile_work_clone
+                }
+            )
+        }
         val profiles: List<UserHandle> = try {
             launcherApps.profiles
         } catch (_: Exception) {
@@ -97,7 +119,8 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
                         packageName = pkg,
                         activityName = info.componentName.className,
                         user = info.user,
-                        icon = icon
+                        icon = icon,
+                        profileTag = profileTagFor(info.user)
                     )
                 )
             }
@@ -108,7 +131,6 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
         // hide launchable apps from the launcher or its search.
         try {
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val currentUser = Process.myUserHandle()
             for (resolveInfo in appContext.packageManager.queryIntentActivities(intent, 0)) {
                 val activityInfo = resolveInfo.activityInfo ?: continue
                 val pkg = activityInfo.packageName
@@ -127,7 +149,8 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
                         packageName = pkg,
                         activityName = activityInfo.name,
                         user = currentUser,
-                        icon = icon
+                        icon = icon,
+                        profileTag = profileTagFor(currentUser)
                     )
                 )
             }

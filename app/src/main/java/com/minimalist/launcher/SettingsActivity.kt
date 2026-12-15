@@ -179,7 +179,7 @@ class SettingsActivity : Activity() {
 
     private fun shortcutLabel(index: Int, apps: List<AppEntry>): String {
         val stored = Prefs.shortcut(this, index) ?: return getString(R.string.choose_app)
-        return apps.firstOrNull { entryMatchesStored(it, stored) }?.label
+        return apps.firstOrNull { entryMatchesStored(it, stored) }?.displayLabel()
             ?: getString(R.string.choose_app)
     }
 
@@ -262,7 +262,7 @@ class SettingsActivity : Activity() {
         }
         val choices = ArrayList<ThemedDialogs.Choice>()
         choices.add(ThemedDialogs.Choice(getString(R.string.default_auto)))
-        for (entry in apps) choices.add(ThemedDialogs.Choice(entry.label))
+        for (entry in apps) choices.add(ThemedDialogs.Choice(entry.displayLabel()))
         showChooser(getString(R.string.choose_app), choices, selected) { which ->
             if (which == 0) {
                 Prefs.setShortcut(this, index, null)

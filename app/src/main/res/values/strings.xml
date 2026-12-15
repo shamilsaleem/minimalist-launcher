@@ -52,6 +52,9 @@
     <string name="choose_app">Choose app</string>
     <string name="default_auto">Default (auto)</string>
     <string name="app_not_found">App not found</string>
+    <string name="profile_work">Work</string>
+    <string name="profile_clone">Clone</string>
+    <string name="profile_work_clone">Work/Clone</string>
     <string name="close">Close</string>
     <string name="uninstall">Uninstall</string>
     <string name="app_info">App info</string>

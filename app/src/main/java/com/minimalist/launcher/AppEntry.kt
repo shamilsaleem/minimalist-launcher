@@ -11,10 +11,14 @@ data class AppEntry(
     val activityName: String,
     val user: UserHandle,
     val icon: Drawable? = null,
-    val isSettings: Boolean = false
+    val isSettings: Boolean = false,
+    val profileTag: String? = null
 ) {
     val component: ComponentName get() = ComponentName(packageName, activityName)
 
     /** Stable identity including the profile the app runs in. */
     val key: String get() = "$packageName/$activityName@${user.hashCode()}"
+
+    fun displayLabel(): String =
+        if (profileTag.isNullOrEmpty()) label else "$label ($profileTag)"
 }

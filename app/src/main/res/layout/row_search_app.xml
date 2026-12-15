@@ -12,11 +12,10 @@
     android:paddingBottom="8dp">
 
     <ImageView
-        android:layout_width="20dp"
-        android:layout_height="20dp"
-        android:alpha="0.85"
-        android:contentDescription="@null"
-        android:src="@drawable/ic_android" />
+        android:id="@+id/appIcon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:contentDescription="@null" />
 
     <TextView
         android:id="@+id/appName"
