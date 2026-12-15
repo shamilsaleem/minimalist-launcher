@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -207,6 +208,17 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
             launcherApps.startShortcut(entry.packageName, shortcut.id, null as Rect?, null, entry.user)
         } catch (_: Exception) {
             Toast.makeText(appContext, entry.label, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun shortcutIcon(shortcut: ShortcutInfo): Drawable? {
+        return try {
+            launcherApps.getShortcutIconDrawable(
+                shortcut,
+                appContext.resources.displayMetrics.densityDpi
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 

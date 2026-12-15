@@ -2,7 +2,7 @@ package com.minimalist.launcher
 
 import android.app.Activity
 import android.app.AlarmManager
-import android.app.AlertDialog
+import android.app.Dialog
 import android.app.AppOpsManager
 import android.app.role.RoleManager
 import android.app.usage.UsageStatsManager
@@ -10,6 +10,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -26,6 +28,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.animation.AnimationUtils
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -88,8 +91,12 @@ class MainActivity : Activity() {
     private var swipeDownX = 0f
     private var swipeDownY = 0f
     private var trackingSwipe = false
-    private var roleDialog: AlertDialog? = null
-    private var usageDialog: AlertDialog? = null
+    private var roleDialog: Dialog? = null
+    private var usageDialog: Dialog? = null
+    private var appMenuDialog: Dialog? = null
+    private var appsFooter: View? = null
+    private var appsFooterAttached = false
+    private var allAppsBottomUp = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -240,6 +247,9 @@ class MainActivity : Activity() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
         repo.removeListener(repoListener)
+        roleDialog?.dismiss()
+        usageDialog?.dismiss()
+        appMenuDialog?.dismiss()
         worker.shutdownNow()
         suggestWorker.shutdownNow()
         suggestConnection?.disconnect()
@@ -274,13 +284,19 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    /** Opens All Apps from home, or returns home from All Apps, on either swipe direction. */
+    /** Swipe left from home opens All Apps; swipe right from All Apps returns home. */
     private fun flipIfHorizontalSwipe(x: Float, y: Float): Boolean {
         val dx = x - swipeDownX
         val dy = y - swipeDownY
         if (abs(dx) > UiUtil.dp(this, 48) && abs(dx) > abs(dy) * 1.2f) {
-            if (flipper.displayedChild == 0) showApps() else showHome()
-            return true
+            if (dx < 0 && flipper.displayedChild == 0) {
+                showApps()
+                return true
+            }
+            if (dx > 0 && flipper.displayedChild == 1) {
+                showHome()
+                return true
+            }
         }
         return false
     }
@@ -290,6 +306,15 @@ class MainActivity : Activity() {
         if (requestCode == REQ_ROLE && isDefaultLauncher()) {
             Prefs.setRoleCompleted(this, true)
             maybeAskForUsageAccess()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (searchOverlay.visibility == View.VISIBLE) closeSearch()
+            showHome()
         }
     }
 
@@ -450,10 +475,14 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------- all apps
 
     private fun setupAllApps() {
-        appsList.addFooterView(buildAppsFooter(), null, false)
+        val footer = buildAppsFooter()
+        appsFooter = footer
+        appsList.addFooterView(footer, null, false)
+        appsFooterAttached = true
         appsList.adapter = allAppsAdapter
         appsList.setOnItemClickListener { _, _, position, _ ->
             val entry = allAppsAdapter.getItem(position) as AppEntry
+            showHome()
             repo.launch(this, entry)
         }
         appsList.setOnItemLongClickListener { _, _, position, _ ->
@@ -512,8 +541,38 @@ class MainActivity : Activity() {
     private fun updateAppsList() {
         val query = appsSearchInput.text.toString().trim()
         val all = repo.getApps().filter { !it.isSettings }
-        val filtered = if (query.isEmpty()) all else all.filter { it.label.contains(query, true) }
-        allAppsAdapter.setData(filtered)
+        val searching = query.isNotEmpty()
+        val filtered = if (searching) all.filter { it.label.contains(query, true) } else all
+        if (searching != allAppsBottomUp) {
+            allAppsBottomUp = searching
+            appsList.setStackFromBottom(searching)
+            if (searching) detachAppsFooter() else attachAppsFooter()
+            if (!searching) {
+                appsList.post { if (allAppsAdapter.count > 0) appsList.setSelection(0) }
+            }
+        }
+        allAppsAdapter.setData(if (searching) filtered.reversed() else filtered)
+        if (searching) scrollListToBottom(appsList, allAppsAdapter)
+    }
+
+    private fun detachAppsFooter() {
+        if (!appsFooterAttached) return
+        appsFooter?.let { appsList.removeFooterView(it) }
+        appsFooterAttached = false
+    }
+
+    private fun attachAppsFooter() {
+        if (appsFooterAttached) return
+        appsFooter?.let { appsList.addFooterView(it, null, false) }
+        appsFooterAttached = true
+    }
+
+    private fun scrollListToBottom(list: ListView, adapter: BaseAdapter) {
+        list.post {
+            if (list.adapter === adapter && adapter.count > 0) {
+                list.setSelection(adapter.count - 1)
+            }
+        }
     }
 
     private fun showApps() {
@@ -525,6 +584,7 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
+        if (appsSearchInput.text.isNotEmpty()) appsSearchInput.setText("")
         if (flipper.displayedChild == 0) return
         flipper.inAnimation = AnimationUtils.loadAnimation(this, R.anim.slide_in_left)
         flipper.outAnimation = AnimationUtils.loadAnimation(this, R.anim.slide_out_right)
@@ -540,7 +600,7 @@ class MainActivity : Activity() {
 
         suggestionsList.adapter = suggestionsAdapter
         suggestionsList.setOnItemClickListener { _, _, position, _ ->
-            performWebSearch(suggestions[position])
+            performWebSearch(suggestionsAdapter.getItem(position) as String)
         }
 
         searchAppsList.adapter = searchAppsAdapter
@@ -643,8 +703,9 @@ class MainActivity : Activity() {
             return
         }
         val results = repo.getApps().filter { it.label.contains(query, true) }
-        searchAppsAdapter.setData(results)
+        searchAppsAdapter.setData(results.reversed())
         noAppsView.visibility = if (results.isEmpty()) View.VISIBLE else View.GONE
+        if (results.isNotEmpty()) scrollListToBottom(searchAppsList, searchAppsAdapter)
     }
 
     private fun scheduleSuggestions(query: String) {
@@ -698,6 +759,7 @@ class MainActivity : Activity() {
                     suggestions.addAll(result)
                     suggestionsAdapter.notifyDataSetChanged()
                     suggestionsList.visibility = if (result.isEmpty()) View.INVISIBLE else View.VISIBLE
+                    if (result.isNotEmpty()) scrollListToBottom(suggestionsList, suggestionsAdapter)
                 }
             }
         }
@@ -742,27 +804,70 @@ class MainActivity : Activity() {
     private fun showAppMenu(entry: AppEntry) {
         if (entry.isSettings) return
         val shortcuts = repo.shortcuts(entry)
-        val labels = ArrayList<String>()
-        labels.add(getString(R.string.close))
-        labels.add(getString(R.string.uninstall))
-        labels.add(getString(R.string.app_info))
+        val dialog = Dialog(this)
+        val view = layoutInflater.inflate(R.layout.dialog_app_menu, null, false)
+        view.findViewById<ImageView>(R.id.menuAppIcon).setImageBitmap(
+            UiUtil.circularIcon(entry.icon, UiUtil.dp(this, 42))
+        )
+        view.findViewById<TextView>(R.id.menuAppTitle).text = entry.label
+
+        val shortcutsContainer = view.findViewById<LinearLayout>(R.id.menuShortcuts)
         for (shortcut in shortcuts) {
-            labels.add(shortcut.shortLabel?.toString() ?: shortcut.id)
-        }
-        AlertDialog.Builder(this)
-            .setTitle(entry.label)
-            .setItems(labels.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> Unit
-                    1 -> repo.uninstall(this, entry)
-                    2 -> repo.appInfo(this, entry)
-                    else -> {
-                        val shortcut = shortcuts[which - 3]
-                        repo.startShortcut(entry, shortcut)
-                    }
-                }
+            val row = layoutInflater.inflate(R.layout.item_app_menu_shortcut, shortcutsContainer, false)
+            val label = shortcut.shortLabel?.toString()?.takeIf { it.isNotBlank() } ?: shortcut.id
+            row.findViewById<TextView>(R.id.shortcutLabel).text = label
+            val iconView = row.findViewById<ImageView>(R.id.shortcutIcon)
+            val icon = repo.shortcutIcon(shortcut)
+            if (icon != null) {
+                iconView.setImageDrawable(icon)
+            } else {
+                iconView.visibility = View.GONE
             }
-            .show()
+            row.setOnClickListener {
+                dialog.dismiss()
+                if (flipper.displayedChild == 1) showHome()
+                repo.startShortcut(entry, shortcut)
+            }
+            shortcutsContainer.addView(row)
+        }
+
+        val actions = view.findViewById<LinearLayout>(R.id.menuActions)
+        addMenuAction(actions, R.drawable.ic_menu_close, getString(R.string.close), dialog) { }
+        addMenuAction(actions, R.drawable.ic_menu_uninstall, getString(R.string.uninstall), dialog) {
+            repo.uninstall(this, entry)
+        }
+        addMenuAction(actions, R.drawable.ic_menu_info, getString(R.string.app_info), dialog) {
+            repo.appInfo(this, entry)
+        }
+
+        UiUtil.applyTypeface(view, uiTypeface)
+        dialog.setContentView(view)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setDimAmount(0.65f)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.setOnDismissListener { appMenuDialog = null }
+        dialog.show()
+        val metrics = resources.displayMetrics
+        val width = minOf((metrics.widthPixels * 0.9f).toInt(), UiUtil.dp(this, 380))
+        dialog.window?.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
+        appMenuDialog = dialog
+    }
+
+    private fun addMenuAction(
+        container: LinearLayout,
+        iconRes: Int,
+        label: String,
+        dialog: Dialog,
+        onClick: () -> Unit
+    ) {
+        val row = layoutInflater.inflate(R.layout.item_app_menu_action, container, false)
+        row.findViewById<ImageView>(R.id.actionIcon).setImageResource(iconRes)
+        row.findViewById<TextView>(R.id.actionLabel).text = label
+        row.setOnClickListener {
+            dialog.dismiss()
+            onClick()
+        }
+        container.addView(row, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
     // --------------------------------------------------------- first launch
@@ -775,13 +880,15 @@ class MainActivity : Activity() {
         if (Prefs.roleCompleted(this) || Prefs.roleAsked(this)) return
         Prefs.setRoleAsked(this, true)
         if (roleDialog?.isShowing == true) return
-        roleDialog = AlertDialog.Builder(this)
-            .setTitle(R.string.set_default_launcher)
-            .setMessage(R.string.set_default_message)
-            .setPositiveButton(R.string.set) { _, _ -> requestDefaultLauncher() }
-            .setNegativeButton(R.string.not_now, null)
-            .setOnDismissListener { roleDialog = null }
-            .show()
+        roleDialog = ThemedDialogs.showMessage(
+            this,
+            getString(R.string.set_default_launcher),
+            getString(R.string.set_default_message),
+            getString(R.string.set),
+            getString(R.string.not_now),
+            onPositive = { requestDefaultLauncher() },
+            onDismiss = { roleDialog = null }
+        )
     }
 
     private fun requestDefaultLauncher() {
@@ -827,15 +934,15 @@ class MainActivity : Activity() {
         if (Prefs.usageAsked(this)) return
         Prefs.setUsageAsked(this, true)
         if (usageDialog?.isShowing == true) return
-        usageDialog = AlertDialog.Builder(this)
-            .setTitle(R.string.usage_access_title)
-            .setMessage(R.string.usage_access_message)
-            .setPositiveButton(R.string.grant) { _, _ ->
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }
-            .setNegativeButton(R.string.not_now, null)
-            .setOnDismissListener { usageDialog = null }
-            .show()
+        usageDialog = ThemedDialogs.showMessage(
+            this,
+            getString(R.string.usage_access_title),
+            getString(R.string.usage_access_message),
+            getString(R.string.grant),
+            getString(R.string.not_now),
+            onPositive = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+            onDismiss = { usageDialog = null }
+        )
     }
 
     // ------------------------------------------------------------ wallpaper
@@ -916,13 +1023,13 @@ class MainActivity : Activity() {
 
     private inner class SuggestionAdapter : BaseAdapter() {
         override fun getCount(): Int = suggestions.size
-        override fun getItem(position: Int): Any = suggestions[position]
+        override fun getItem(position: Int): Any = suggestions[suggestions.size - 1 - position]
         override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val view = convertView ?: LayoutInflater.from(this@MainActivity)
                 .inflate(R.layout.row_suggestion, parent, false)
-            val value = suggestions[position]
+            val value = getItem(position) as String
             val text = view.findViewById<TextView>(R.id.suggestionText)
             text.text = value
             text.typeface = uiTypeface

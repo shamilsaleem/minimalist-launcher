@@ -1,7 +1,6 @@
 package com.minimalist.launcher
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.AppOpsManager
 import android.app.role.RoleManager
 import android.content.Intent
@@ -173,16 +172,15 @@ class SettingsActivity : Activity() {
     }
 
     private fun showClockFormatDialog() {
-        val options = arrayOf(getString(R.string.clock_24), getString(R.string.clock_12))
+        val choices = listOf(
+            ThemedDialogs.Choice(getString(R.string.clock_24)),
+            ThemedDialogs.Choice(getString(R.string.clock_12))
+        )
         val checked = if (Prefs.clock24(this)) 0 else 1
-        AlertDialog.Builder(this)
-            .setTitle(R.string.clock_format)
-            .setSingleChoiceItems(options, checked) { dialog, which ->
-                Prefs.setClock24(this, which == 0)
-                dialog.dismiss()
-                buildRows()
-            }
-            .show()
+        ThemedDialogs.showChooser(this, getString(R.string.clock_format), choices, checked) { which ->
+            Prefs.setClock24(this, which == 0)
+            buildRows()
+        }
     }
 
     private fun showFontDialog(clock: Boolean) {
@@ -194,98 +192,66 @@ class SettingsActivity : Activity() {
         val ids = if (clock) arrayOf("outfit", "inter", "system") else arrayOf("inter", "outfit", "system")
         val currentId = if (clock) Prefs.clockFontId(this) else Prefs.uiFontId(this)
         val checked = ids.indexOf(currentId).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle(if (clock) R.string.clock_font else R.string.interface_font)
-            .setSingleChoiceItems(names, checked) { dialog, which ->
-                if (clock) Prefs.setClockFontId(this, ids[which]) else Prefs.setUiFontId(this, ids[which])
-                dialog.dismiss()
-                buildRows()
-                applyFont()
-            }
-            .show()
+        val choices = names.map { ThemedDialogs.Choice(it) }
+        ThemedDialogs.showChooser(
+            this,
+            getString(if (clock) R.string.clock_font else R.string.interface_font),
+            choices,
+            checked
+        ) { which ->
+            if (clock) Prefs.setClockFontId(this, ids[which]) else Prefs.setUiFontId(this, ids[which])
+            buildRows()
+            applyFont()
+        }
     }
 
     private fun showSearchEngineDialog() {
         val engines = Providers.searchEngines
-        val names = engines.map { it.name }.toTypedArray()
+        val choices = engines.map { ThemedDialogs.Choice(it.name) }
         val checked = engines.indexOfFirst { it.id == Prefs.searchEngineId(this) }.coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.search_engine)
-            .setSingleChoiceItems(names, checked) { dialog, which ->
-                Prefs.setSearchEngineId(this, engines[which].id)
-                dialog.dismiss()
-                buildRows()
-            }
-            .show()
+        ThemedDialogs.showChooser(this, getString(R.string.search_engine), choices, checked) { which ->
+            Prefs.setSearchEngineId(this, engines[which].id)
+            buildRows()
+        }
     }
 
     private fun showAiDialog(first: Boolean) {
         val providers = Providers.aiProviders
         val currentId = if (first) Prefs.aiOneId(this) else Prefs.aiTwoId(this)
-        val adapter = AiProviderAdapter(providers, currentId)
-        AlertDialog.Builder(this)
-            .setTitle(if (first) R.string.ai_provider_one else R.string.ai_provider_two)
-            .setAdapter(adapter) { dialog, which ->
-                if (first) Prefs.setAiOneId(this, providers[which].id)
-                else Prefs.setAiTwoId(this, providers[which].id)
-                dialog.dismiss()
-                buildRows()
-            }
-            .show()
-    }
-
-    private inner class AiProviderAdapter(
-        private val items: List<AiProvider>,
-        private val selectedId: String
-    ) : android.widget.BaseAdapter() {
-
-        override fun getCount(): Int = items.size
-        override fun getItem(position: Int): Any = items[position]
-        override fun getItemId(position: Int): Long = position.toLong()
-
-        override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-            val row = android.widget.LinearLayout(this@SettingsActivity).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(UiUtil.dp(context, 20), UiUtil.dp(context, 12), UiUtil.dp(context, 20), UiUtil.dp(context, 12))
-            }
-            val provider = items[position]
-            val icon = android.widget.ImageView(this@SettingsActivity).apply {
-                setImageResource(provider.iconRes)
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    UiUtil.dp(this@SettingsActivity, 22),
-                    UiUtil.dp(this@SettingsActivity, 22)
-                )
-            }
-            val name = TextView(this@SettingsActivity).apply {
-                text = provider.name
-                textSize = 16f
-                setTextColor(if (provider.id == selectedId) 0xFFFFFFFF.toInt() else 0xCCFFFFFF.toInt())
-                setPadding(UiUtil.dp(this@SettingsActivity, 14), 0, 0, 0)
-            }
-            row.addView(icon)
-            row.addView(name)
-            return row
+        val checked = providers.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        val choices = providers.map { ThemedDialogs.Choice(it.name, it.iconRes) }
+        ThemedDialogs.showChooser(
+            this,
+            getString(if (first) R.string.ai_provider_one else R.string.ai_provider_two),
+            choices,
+            checked
+        ) { which ->
+            if (first) Prefs.setAiOneId(this, providers[which].id)
+            else Prefs.setAiTwoId(this, providers[which].id)
+            buildRows()
         }
     }
 
     private fun showAppPicker(index: Int, apps: List<AppEntry>) {
-        val labels = ArrayList<String>()
-        labels.add("Default (auto)")
-        labels.addAll(apps.map { it.label })
-        AlertDialog.Builder(this)
-            .setTitle(R.string.choose_app)
-            .setItems(labels.toTypedArray()) { dialog, which ->
-                if (which == 0) {
-                    Prefs.setShortcut(this, index, null)
-                } else {
-                    val entry = apps[which - 1]
-                    Prefs.setShortcut(this, index, "${entry.packageName}/${entry.activityName}")
-                }
-                dialog.dismiss()
-                buildRows()
+        val stored = Prefs.shortcut(this, index)
+        val selected = if (stored == null) {
+            0
+        } else {
+            val found = apps.indexOfFirst { "${it.packageName}/${it.activityName}" == stored }
+            if (found >= 0) found + 1 else 0
+        }
+        val choices = ArrayList<ThemedDialogs.Choice>()
+        choices.add(ThemedDialogs.Choice("Default (auto)"))
+        for (entry in apps) choices.add(ThemedDialogs.Choice(entry.label))
+        ThemedDialogs.showChooser(this, getString(R.string.choose_app), choices, selected) { which ->
+            if (which == 0) {
+                Prefs.setShortcut(this, index, null)
+            } else {
+                val entry = apps[which - 1]
+                Prefs.setShortcut(this, index, "${entry.packageName}/${entry.activityName}")
             }
-            .show()
+            buildRows()
+        }
     }
 
     private fun chooseWallpaper() {

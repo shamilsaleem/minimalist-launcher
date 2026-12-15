@@ -34,6 +34,7 @@
             android:dividerHeight="0dp"
             android:maxHeight="180dp"
             android:scrollbars="none"
+            android:stackFromBottom="true"
             android:visibility="invisible" />
 
         <LinearLayout
@@ -77,13 +78,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:id="@+id/aiButton1"
-                android:layout_width="240dp"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:background="@drawable/bg_ai_button"
                 android:clickable="true"
                 android:focusable="true"
@@ -101,18 +103,22 @@
 
                 <TextView
                     android:id="@+id/aiLabel1"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:textColor="@color/white"
                     android:textSize="15sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/aiButton2"
-                android:layout_width="240dp"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
                 android:background="@drawable/bg_ai_button"
                 android:clickable="true"
                 android:focusable="true"
@@ -130,9 +136,12 @@
 
                 <TextView
                     android:id="@+id/aiLabel2"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:textColor="@color/white"
                     android:textSize="15sp" />
             </LinearLayout>
@@ -147,7 +156,8 @@
             android:divider="@null"
             android:dividerHeight="0dp"
             android:maxHeight="220dp"
-            android:scrollbars="none" />
+            android:scrollbars="none"
+            android:stackFromBottom="true" />
 
         <TextView
             android:id="@+id/noApps"
