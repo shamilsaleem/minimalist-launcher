@@ -5,6 +5,8 @@ A lightweight, fast, open source Android launcher built with native Android only
 The home screen is mostly a large clock on a black background. No ads, no
 analytics, no tracking and no third party libraries.
 
+![Minimalist Launcher home screen and search](docs/screenshot.jpg)
+
 ## Features
 
 - **Home screen** with a large clock, the date (`SAT 13th December`), the next

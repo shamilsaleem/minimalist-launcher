@@ -20,22 +20,23 @@
         android:paddingEnd="16dp"
         android:paddingBottom="16dp">
 
-        <Space
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.06" />
+            android:layout_weight="1">
 
-        <com.minimalist.launcher.MaxHeightListView
-            android:id="@+id/suggestionsList"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.38"
-            android:divider="@null"
-            android:dividerHeight="0dp"
-            android:maxHeight="180dp"
-            android:scrollbars="none"
-            android:stackFromBottom="true"
-            android:visibility="invisible" />
+            <com.minimalist.launcher.MaxHeightListView
+                android:id="@+id/suggestionsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:maxHeight="180dp"
+                android:scrollbars="none"
+                android:stackFromBottom="true"
+                android:visibility="invisible" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -147,33 +148,33 @@
             </LinearLayout>
         </LinearLayout>
 
-        <com.minimalist.launcher.MaxHeightListView
-            android:id="@+id/searchAppsList"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.40"
-            android:layout_marginTop="12dp"
-            android:divider="@null"
-            android:dividerHeight="0dp"
-            android:maxHeight="220dp"
-            android:scrollbars="none"
-            android:stackFromBottom="true" />
+            android:layout_weight="1">
 
-        <TextView
-            android:id="@+id/noApps"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:paddingTop="18dp"
-            android:paddingBottom="18dp"
-            android:text="@string/no_apps"
-            android:textColor="#99FFFFFF"
-            android:textSize="15sp"
-            android:visibility="gone" />
+            <com.minimalist.launcher.MaxHeightListView
+                android:id="@+id/searchAppsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:maxHeight="220dp"
+                android:scrollbars="none"
+                android:stackFromBottom="true" />
 
-        <Space
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.06" />
+            <TextView
+                android:id="@+id/noApps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingTop="18dp"
+                android:paddingBottom="18dp"
+                android:text="@string/no_apps"
+                android:textColor="#99FFFFFF"
+                android:textSize="15sp"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>
