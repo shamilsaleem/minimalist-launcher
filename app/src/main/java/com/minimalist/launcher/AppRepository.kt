@@ -16,20 +16,22 @@ import android.provider.Settings
 import android.widget.Toast
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Loads every launchable activity from every profile (including work profiles
- * and clone profiles) and keeps the list cached in memory. Package changes
- * trigger a debounced reload so the UI follows installs and uninstalls.
+ * and clone profiles) and keeps the metadata list cached in memory. Package
+ * changes trigger a debounced reload so the UI follows installs and uninstalls.
  */
 class AppRepository private constructor(context: Context) : android.content.pm.LauncherApps.Callback() {
 
     private val appContext = context.applicationContext
     private val launcherApps = appContext.getSystemService(android.content.pm.LauncherApps::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = UiUtil.newSingleThreadPool()
     private val listeners = CopyOnWriteArrayList<(List<AppEntry>) -> Unit>()
+    private val reloadRunning = AtomicBoolean(false)
+    private val reloadPending = AtomicBoolean(false)
 
     @Volatile
     private var apps: List<AppEntry> = emptyList()
@@ -52,11 +54,23 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
     }
 
     fun reload() {
+        if (!reloadRunning.compareAndSet(false, true)) {
+            reloadPending.set(true)
+            return
+        }
         executor.execute {
-            val loaded = loadAll()
-            mainHandler.post {
-                apps = loaded
-                for (listener in listeners) listener(loaded)
+            try {
+                do {
+                    reloadPending.set(false)
+                    val loaded = loadAll()
+                    mainHandler.post {
+                        apps = loaded
+                        for (listener in listeners) listener(loaded)
+                    }
+                } while (reloadPending.get())
+            } finally {
+                reloadRunning.set(false)
+                if (reloadPending.get()) reload()
             }
         }
     }
@@ -70,34 +84,39 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
         val result = ArrayList<AppEntry>()
         val seen = HashSet<String>()
         val ownPackage = appContext.packageName
-        val density = appContext.resources.displayMetrics.densityDpi
         val currentUser = Process.myUserHandle()
         val userManager = appContext.getSystemService(UserManager::class.java)
+        val profileTags = HashMap<UserHandle, String?>()
+
         fun profileTagFor(user: UserHandle): String? {
             if (user == currentUser) return null
-            val managed: Boolean? = try {
-                val method = UserManager::class.java.getMethod(
-                    "isManagedProfile",
-                    Int::class.javaPrimitiveType
-                )
-                method.invoke(userManager, user.hashCode()) as? Boolean
-            } catch (_: Throwable) {
-                null
-            }
-            return appContext.getString(
-                when (managed) {
-                    true -> R.string.profile_work
-                    false -> R.string.profile_clone
-                    null -> R.string.profile_work_clone
+            return profileTags.getOrPut(user) {
+                val managed: Boolean? = try {
+                    val method = UserManager::class.java.getMethod(
+                        "isManagedProfile",
+                        Int::class.javaPrimitiveType
+                    )
+                    method.invoke(userManager, user.hashCode()) as? Boolean
+                } catch (_: Throwable) {
+                    null
                 }
-            )
+                appContext.getString(
+                    when (managed) {
+                        true -> R.string.profile_work
+                        false -> R.string.profile_clone
+                        null -> R.string.profile_work_clone
+                    }
+                )
+            }
         }
+
         val profiles: List<UserHandle> = try {
             launcherApps.profiles
         } catch (_: Exception) {
-            listOf(Process.myUserHandle())
+            listOf(currentUser)
         }
         for (user in profiles) {
+            val tag = profileTagFor(user)
             val activities = try {
                 launcherApps.getActivityList(null, user)
             } catch (_: Exception) {
@@ -108,19 +127,13 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
                 if (pkg == ownPackage) continue
                 val key = "$pkg/${info.componentName.className}@${info.user.hashCode()}"
                 if (!seen.add(key)) continue
-                val icon = try {
-                    info.getBadgedIcon(density)
-                } catch (_: Exception) {
-                    null
-                }
                 result.add(
                     AppEntry(
                         label = info.label?.toString()?.takeIf { it.isNotBlank() } ?: pkg,
                         packageName = pkg,
                         activityName = info.componentName.className,
                         user = info.user,
-                        icon = icon,
-                        profileTag = profileTagFor(info.user)
+                        profileTag = if (info.user == user) tag else profileTagFor(info.user)
                     )
                 )
             }
@@ -137,20 +150,13 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
                 if (pkg == ownPackage) continue
                 val key = "$pkg/${activityInfo.name}@${currentUser.hashCode()}"
                 if (!seen.add(key)) continue
-                val icon = try {
-                    resolveInfo.loadIcon(appContext.packageManager)
-                } catch (_: Exception) {
-                    null
-                }
                 result.add(
                     AppEntry(
                         label = resolveInfo.loadLabel(appContext.packageManager)?.toString()
                             ?.takeIf { it.isNotBlank() } ?: pkg,
                         packageName = pkg,
                         activityName = activityInfo.name,
-                        user = currentUser,
-                        icon = icon,
-                        profileTag = profileTagFor(currentUser)
+                        user = currentUser
                     )
                 )
             }
@@ -164,12 +170,35 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
                 label = appContext.getString(R.string.launcher_settings),
                 packageName = ownPackage,
                 activityName = SettingsActivity::class.java.name,
-                user = Process.myUserHandle(),
+                user = currentUser,
                 isSettings = true
             )
         )
         result.sortWith(APP_ORDER)
         return result
+    }
+
+    /** Loads the app's badged icon on demand so all drawables are not kept in memory. */
+    fun loadIcon(entry: AppEntry): Drawable? {
+        if (entry.isSettings) return null
+        val density = appContext.resources.displayMetrics.densityDpi
+        try {
+            for (info in launcherApps.getActivityList(entry.packageName, entry.user)) {
+                if (info.componentName == entry.component) {
+                    return info.getBadgedIcon(density)
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to PackageManager for the current user.
+        }
+        if (entry.user == Process.myUserHandle()) {
+            try {
+                return appContext.packageManager.getActivityIcon(entry.component)
+            } catch (_: Exception) {
+                // Ignore missing icon.
+            }
+        }
+        return null
     }
 
     fun launch(context: Context, entry: AppEntry) {

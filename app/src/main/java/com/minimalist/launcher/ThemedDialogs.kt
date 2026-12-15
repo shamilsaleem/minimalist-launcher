@@ -86,6 +86,12 @@ object ThemedDialogs {
         dialog.window?.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
     }
 
+    private class OptionViewHolder(
+        val icon: ImageView,
+        val label: TextView,
+        val check: ImageView
+    )
+
     private class OptionAdapter(
         private val inflater: LayoutInflater,
         private val items: List<Choice>,
@@ -97,21 +103,31 @@ object ThemedDialogs {
         override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: inflater.inflate(R.layout.item_dialog_option, parent, false)
-            val item = items[position]
-            val icon = view.findViewById<ImageView>(R.id.optionIcon)
-            if (item.iconRes != 0) {
-                icon.visibility = View.VISIBLE
-                icon.setImageResource(item.iconRes)
+            val view: View
+            val holder: OptionViewHolder
+            if (convertView == null) {
+                view = inflater.inflate(R.layout.item_dialog_option, parent, false)
+                holder = OptionViewHolder(
+                    view.findViewById(R.id.optionIcon),
+                    view.findViewById(R.id.optionLabel),
+                    view.findViewById(R.id.optionCheck)
+                )
+                view.tag = holder
             } else {
-                icon.visibility = View.GONE
+                view = convertView
+                holder = view.tag as OptionViewHolder
             }
-            val label = view.findViewById<TextView>(R.id.optionLabel)
-            label.text = item.label
+            val item = items[position]
+            if (item.iconRes != 0) {
+                holder.icon.visibility = View.VISIBLE
+                holder.icon.setImageResource(item.iconRes)
+            } else {
+                holder.icon.visibility = View.GONE
+            }
+            holder.label.text = item.label
             val selected = position == selectedIndex
-            label.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xCCFFFFFF.toInt())
-            view.findViewById<ImageView>(R.id.optionCheck).visibility =
-                if (selected) View.VISIBLE else View.INVISIBLE
+            holder.label.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xCCFFFFFF.toInt())
+            holder.check.visibility = if (selected) View.VISIBLE else View.INVISIBLE
             return view
         }
     }

@@ -21,8 +21,14 @@ class SettingsActivity : Activity() {
     private lateinit var container: LinearLayout
     private lateinit var repo: AppRepository
     private val dialogs = ArrayList<Dialog>()
+    private val rowUpdaters = ArrayList<() -> Unit>()
+    private var currentApps: List<AppEntry> = emptyList()
+    private var appliedUiFontId: String? = null
+    private var resumed = false
 
-    private val repoListener: (List<AppEntry>) -> Unit = { buildRows() }
+    private val repoListener: (List<AppEntry>) -> Unit = {
+        if (resumed) refreshRows()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,13 +39,19 @@ class SettingsActivity : Activity() {
         repo.addListener(repoListener)
 
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
+        buildRows()
         applyFont()
     }
 
     override fun onResume() {
         super.onResume()
-        buildRows()
-        applyFont()
+        resumed = true
+        refreshRows()
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -48,81 +60,95 @@ class SettingsActivity : Activity() {
             if (dialog.isShowing) dialog.dismiss()
         }
         dialogs.clear()
+        rowUpdaters.clear()
         repo.removeListener(repoListener)
         super.onDestroy()
     }
 
     private fun applyFont() {
-        val typeface = UiUtil.loadTypeface(this, Prefs.uiFontId(this))
+        val uiFontId = Prefs.uiFontId(this)
+        if (uiFontId == appliedUiFontId) return
+        appliedUiFontId = uiFontId
+        val typeface = UiUtil.loadTypeface(this, uiFontId)
         UiUtil.applyTypeface(findViewById(android.R.id.content), typeface)
+    }
+
+    private fun refreshRows() {
+        currentApps = repo.getApps().filter { !it.isSettings }
+        for (updater in rowUpdaters) updater()
+        applyFont()
     }
 
     private fun buildRows() {
         container.removeAllViews()
-        val apps = repo.getApps().filter { !it.isSettings }
+        rowUpdaters.clear()
+        currentApps = repo.getApps().filter { !it.isSettings }
 
         addRow(
             getString(R.string.clock_format),
-            if (Prefs.clock24(this)) getString(R.string.clock_24) else getString(R.string.clock_12)
+            { if (Prefs.clock24(this)) getString(R.string.clock_24) else getString(R.string.clock_12) }
         ) { showClockFormatDialog() }
 
-        addRow(getString(R.string.clock_font), fontName(Prefs.clockFontId(this))) {
+        addRow(getString(R.string.clock_font), { fontName(Prefs.clockFontId(this)) }) {
             showFontDialog(clock = true)
         }
-        addRow(getString(R.string.interface_font), fontName(Prefs.uiFontId(this))) {
+        addRow(getString(R.string.interface_font), { fontName(Prefs.uiFontId(this)) }) {
             showFontDialog(clock = false)
         }
 
         for (slot in SHORTCUTS) {
-            addRow(getString(slot.labelRes), shortcutLabel(slot.index, apps)) {
-                showAppPicker(slot.index, apps)
+            addRow(getString(slot.labelRes), { shortcutLabel(slot.index) }) {
+                showAppPicker(slot.index)
             }
         }
 
-        addRow(getString(R.string.search_engine), Providers.searchEngine(Prefs.searchEngineId(this)).name) {
+        addRow(getString(R.string.search_engine), { Providers.searchEngine(Prefs.searchEngineId(this)).name }) {
             showSearchEngineDialog()
         }
-        addRow(getString(R.string.ai_provider_one), Providers.aiProvider(Prefs.aiOneId(this)).name) {
+        addRow(getString(R.string.ai_provider_one), { Providers.aiProvider(Prefs.aiOneId(this)).name }) {
             showAiDialog(first = true)
         }
-        addRow(getString(R.string.ai_provider_two), Providers.aiProvider(Prefs.aiTwoId(this)).name) {
+        addRow(getString(R.string.ai_provider_two), { Providers.aiProvider(Prefs.aiTwoId(this)).name }) {
             showAiDialog(first = false)
         }
 
         addRow(
             getString(R.string.wallpaper),
-            getString(
-                if (Prefs.wallpaperUri(this) == null) R.string.wallpaper_black
-                else R.string.wallpaper_image
-            )
+            {
+                getString(
+                    if (Prefs.wallpaperUri(this) == null) R.string.wallpaper_black
+                    else R.string.wallpaper_image
+                )
+            }
         ) { chooseWallpaper() }
 
-        addRow(getString(R.string.wallpaper_reset), "") { resetWallpaper() }
+        addRow(getString(R.string.wallpaper_reset), { "" }) { resetWallpaper() }
 
         addIntensityRow()
 
         addRow(
             getString(R.string.default_launcher_setting),
-            getString(if (isDefaultLauncher()) R.string.set else R.string.not_set)
+            { getString(if (isDefaultLauncher()) R.string.set else R.string.not_set) }
         ) { requestDefaultLauncher() }
 
         addRow(
             getString(R.string.usage_access_setting),
-            getString(if (hasUsageAccess()) R.string.granted else R.string.not_granted)
+            { getString(if (hasUsageAccess()) R.string.granted else R.string.not_granted) }
         ) {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }
 
-        addRow(getString(R.string.about), "") {
+        addRow(getString(R.string.about), { "" }) {
             startActivity(Intent(this, AboutActivity::class.java))
         }
-        applyFont()
     }
 
-    private fun addRow(title: String, value: String, onClick: () -> Unit) {
+    private fun addRow(title: String, valueProvider: () -> String, onClick: () -> Unit) {
         val row = layoutInflater.inflate(R.layout.row_setting, container, false)
         row.findViewById<TextView>(R.id.settingTitle).text = title
-        row.findViewById<TextView>(R.id.settingValue).text = value
+        val valueView = row.findViewById<TextView>(R.id.settingValue)
+        valueView.text = valueProvider()
+        rowUpdaters.add { valueView.text = valueProvider() }
         row.setOnClickListener { onClick() }
         container.addView(row)
     }
@@ -156,12 +182,18 @@ class SettingsActivity : Activity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                     value.text = getString(R.string.percentage, progress)
-                    if (fromUser) Prefs.setWallpaperIntensity(this@SettingsActivity, progress)
                 }
 
                 override fun onStartTrackingTouch(bar: SeekBar) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    Prefs.setWallpaperIntensity(this@SettingsActivity, bar.progress)
+                }
             })
+        }
+        rowUpdaters.add {
+            val intensity = Prefs.wallpaperIntensity(this)
+            if (seekBar.progress != intensity) seekBar.progress = intensity
+            value.text = getString(R.string.percentage, intensity)
         }
         block.addView(header)
         block.addView(seekBar)
@@ -177,9 +209,9 @@ class SettingsActivity : Activity() {
     private fun entryMatchesStored(entry: AppEntry, stored: String): Boolean =
         entry.key == stored || "${entry.packageName}/${entry.activityName}" == stored
 
-    private fun shortcutLabel(index: Int, apps: List<AppEntry>): String {
+    private fun shortcutLabel(index: Int): String {
         val stored = Prefs.shortcut(this, index) ?: return getString(R.string.choose_app)
-        return apps.firstOrNull { entryMatchesStored(it, stored) }?.displayLabel()
+        return currentApps.firstOrNull { entryMatchesStored(it, stored) }?.displayLabel()
             ?: getString(R.string.choose_app)
     }
 
@@ -202,7 +234,7 @@ class SettingsActivity : Activity() {
         val checked = if (Prefs.clock24(this)) 0 else 1
         showChooser(getString(R.string.clock_format), choices, checked) { which ->
             Prefs.setClock24(this, which == 0)
-            buildRows()
+            refreshRows()
         }
     }
 
@@ -222,7 +254,7 @@ class SettingsActivity : Activity() {
             checked
         ) { which ->
             if (clock) Prefs.setClockFontId(this, ids[which]) else Prefs.setUiFontId(this, ids[which])
-            buildRows()
+            refreshRows()
         }
     }
 
@@ -232,7 +264,7 @@ class SettingsActivity : Activity() {
         val checked = engines.indexOfFirst { it.id == Prefs.searchEngineId(this) }.coerceAtLeast(0)
         showChooser(getString(R.string.search_engine), choices, checked) { which ->
             Prefs.setSearchEngineId(this, engines[which].id)
-            buildRows()
+            refreshRows()
         }
     }
 
@@ -248,11 +280,12 @@ class SettingsActivity : Activity() {
         ) { which ->
             if (first) Prefs.setAiOneId(this, providers[which].id)
             else Prefs.setAiTwoId(this, providers[which].id)
-            buildRows()
+            refreshRows()
         }
     }
 
-    private fun showAppPicker(index: Int, apps: List<AppEntry>) {
+    private fun showAppPicker(index: Int) {
+        val apps = currentApps
         val stored = Prefs.shortcut(this, index)
         val selected = if (stored == null) {
             0
@@ -269,7 +302,7 @@ class SettingsActivity : Activity() {
             } else {
                 Prefs.setShortcut(this, index, apps[which - 1].key)
             }
-            buildRows()
+            refreshRows()
         }
     }
 
@@ -302,7 +335,7 @@ class SettingsActivity : Activity() {
         val old = Prefs.wallpaperUri(this)
         Prefs.setWallpaperUri(this, null)
         releaseWallpaperPermission(old)
-        buildRows()
+        refreshRows()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -321,7 +354,7 @@ class SettingsActivity : Activity() {
             val old = Prefs.wallpaperUri(this)
             Prefs.setWallpaperUri(this, uri.toString())
             if (old != uri.toString()) releaseWallpaperPermission(old)
-            buildRows()
+            refreshRows()
         }
     }
 

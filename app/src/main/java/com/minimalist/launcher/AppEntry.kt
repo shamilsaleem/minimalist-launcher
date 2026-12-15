@@ -1,7 +1,6 @@
 package com.minimalist.launcher
 
 import android.content.ComponentName
-import android.graphics.drawable.Drawable
 import android.os.UserHandle
 
 /** One launchable activity, possibly in a work profile or a cloned profile. */
@@ -10,7 +9,6 @@ data class AppEntry(
     val packageName: String,
     val activityName: String,
     val user: UserHandle,
-    val icon: Drawable? = null,
     val isSettings: Boolean = false,
     val profileTag: String? = null
 ) {

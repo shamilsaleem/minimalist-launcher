@@ -90,18 +90,27 @@ object Prefs {
     // One-time prompts use commit() so they survive the process being killed
     // while the system role or settings screen is in front.
     fun setRoleAsked(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ROLE_ASKED, value).commit()
+        val sp = prefs(context)
+        if (sp.getBoolean(KEY_ROLE_ASKED, false) != value) {
+            sp.edit().putBoolean(KEY_ROLE_ASKED, value).commit()
+        }
     }
 
     fun roleCompleted(context: Context): Boolean = prefs(context).getBoolean(KEY_ROLE_COMPLETED, false)
 
     fun setRoleCompleted(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ROLE_COMPLETED, value).commit()
+        val sp = prefs(context)
+        if (sp.getBoolean(KEY_ROLE_COMPLETED, false) != value) {
+            sp.edit().putBoolean(KEY_ROLE_COMPLETED, value).commit()
+        }
     }
 
     fun usageAsked(context: Context): Boolean = prefs(context).getBoolean(KEY_USAGE_ASKED, false)
 
     fun setUsageAsked(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY_USAGE_ASKED, value).commit()
+        val sp = prefs(context)
+        if (sp.getBoolean(KEY_USAGE_ASKED, false) != value) {
+            sp.edit().putBoolean(KEY_USAGE_ASKED, value).commit()
+        }
     }
 }
