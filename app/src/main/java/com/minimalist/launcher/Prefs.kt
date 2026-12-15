@@ -17,6 +17,7 @@ object Prefs {
     private const val KEY_WALLPAPER = "wallpaper"
     private const val KEY_WALLPAPER_INTENSITY = "wallpaper_intensity"
     private const val KEY_ROLE_ASKED = "role_asked"
+    private const val KEY_ROLE_COMPLETED = "role_completed"
     private const val KEY_USAGE_ASKED = "usage_asked"
     private const val KEY_SHORTCUT_PREFIX = "shortcut_"
 
@@ -86,13 +87,21 @@ object Prefs {
 
     fun roleAsked(context: Context): Boolean = prefs(context).getBoolean(KEY_ROLE_ASKED, false)
 
+    // One-time prompts use commit() so they survive the process being killed
+    // while the system role or settings screen is in front.
     fun setRoleAsked(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ROLE_ASKED, value).apply()
+        prefs(context).edit().putBoolean(KEY_ROLE_ASKED, value).commit()
+    }
+
+    fun roleCompleted(context: Context): Boolean = prefs(context).getBoolean(KEY_ROLE_COMPLETED, false)
+
+    fun setRoleCompleted(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ROLE_COMPLETED, value).commit()
     }
 
     fun usageAsked(context: Context): Boolean = prefs(context).getBoolean(KEY_USAGE_ASKED, false)
 
     fun setUsageAsked(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY_USAGE_ASKED, value).apply()
+        prefs(context).edit().putBoolean(KEY_USAGE_ASKED, value).commit()
     }
 }

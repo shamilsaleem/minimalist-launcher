@@ -66,6 +66,7 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
 
     private fun loadAll(): List<AppEntry> {
         val result = ArrayList<AppEntry>()
+        val seen = HashSet<String>()
         val ownPackage = appContext.packageName
         val density = appContext.resources.displayMetrics.densityDpi
         val profiles: List<UserHandle> = try {
@@ -82,6 +83,8 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
             for (info in activities) {
                 val pkg = info.componentName.packageName
                 if (pkg == ownPackage) continue
+                val key = "$pkg/${info.componentName.className}@${info.user.hashCode()}"
+                if (!seen.add(key)) continue
                 val icon = try {
                     info.getBadgedIcon(density)
                 } catch (_: Exception) {
@@ -98,6 +101,39 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
                 )
             }
         }
+
+        // PackageManager fallback for the current profile. Normally LauncherApps
+        // already returned everything; this guarantees odd OEM builds cannot
+        // hide launchable apps from the launcher or its search.
+        try {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val currentUser = Process.myUserHandle()
+            for (resolveInfo in appContext.packageManager.queryIntentActivities(intent, 0)) {
+                val activityInfo = resolveInfo.activityInfo ?: continue
+                val pkg = activityInfo.packageName
+                if (pkg == ownPackage) continue
+                val key = "$pkg/${activityInfo.name}@${currentUser.hashCode()}"
+                if (!seen.add(key)) continue
+                val icon = try {
+                    resolveInfo.loadIcon(appContext.packageManager)
+                } catch (_: Exception) {
+                    null
+                }
+                result.add(
+                    AppEntry(
+                        label = resolveInfo.loadLabel(appContext.packageManager)?.toString()
+                            ?.takeIf { it.isNotBlank() } ?: pkg,
+                        packageName = pkg,
+                        activityName = activityInfo.name,
+                        user = currentUser,
+                        icon = icon
+                    )
+                )
+            }
+        } catch (_: Exception) {
+            // Keep the LauncherApps result if the fallback is unavailable.
+        }
+
         // Launcher Settings behaves like an app in search results and in the app menu.
         result.add(
             AppEntry(

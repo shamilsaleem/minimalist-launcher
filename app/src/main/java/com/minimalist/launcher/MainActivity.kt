@@ -87,8 +87,9 @@ class MainActivity : Activity() {
 
     private var swipeDownX = 0f
     private var swipeDownY = 0f
-    private var swipeDownTime = 0L
     private var trackingSwipe = false
+    private var roleDialog: AlertDialog? = null
+    private var usageDialog: AlertDialog? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -219,7 +220,12 @@ class MainActivity : Activity() {
         updateShortcuts()
         refreshScreenTime()
         applyWallpaper()
-        if (isDefaultLauncher()) maybeAskForUsageAccess()
+        if (isDefaultLauncher()) {
+            Prefs.setRoleCompleted(this, true)
+            roleDialog?.dismiss()
+            roleDialog = null
+            maybeAskForUsageAccess()
+        }
         tickCount = 0
         handler.removeCallbacks(ticker)
         handler.post(ticker)
@@ -253,25 +259,38 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_DOWN -> {
                     swipeDownX = ev.x
                     swipeDownY = ev.y
-                    swipeDownTime = ev.eventTime
                     trackingSwipe = true
                 }
+                MotionEvent.ACTION_MOVE -> {
+                    if (trackingSwipe && flipIfHorizontalSwipe(ev.x, ev.y)) trackingSwipe = false
+                }
                 MotionEvent.ACTION_UP -> {
-                    if (trackingSwipe) {
-                        val dx = ev.x - swipeDownX
-                        val dy = ev.y - swipeDownY
-                        val elapsed = ev.eventTime - swipeDownTime
-                        val horizontal = abs(dx) > UiUtil.dp(this, 60) && abs(dx) > abs(dy) * 1.6f
-                        if (horizontal && elapsed < 600) {
-                            if (flipper.displayedChild == 0) showApps() else showHome()
-                        }
-                    }
+                    if (trackingSwipe) flipIfHorizontalSwipe(ev.x, ev.y)
                     trackingSwipe = false
                 }
                 MotionEvent.ACTION_CANCEL -> trackingSwipe = false
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    /** Opens All Apps from home, or returns home from All Apps, on either swipe direction. */
+    private fun flipIfHorizontalSwipe(x: Float, y: Float): Boolean {
+        val dx = x - swipeDownX
+        val dy = y - swipeDownY
+        if (abs(dx) > UiUtil.dp(this, 48) && abs(dx) > abs(dy) * 1.2f) {
+            if (flipper.displayedChild == 0) showApps() else showHome()
+            return true
+        }
+        return false
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_ROLE && isDefaultLauncher()) {
+            Prefs.setRoleCompleted(this, true)
+            maybeAskForUsageAccess()
+        }
     }
 
     // ---------------------------------------------------------------- home
@@ -623,7 +642,7 @@ class MainActivity : Activity() {
             noAppsView.visibility = View.GONE
             return
         }
-        val results = repo.getApps().filter { it.label.contains(query, true) }.take(60)
+        val results = repo.getApps().filter { it.label.contains(query, true) }
         searchAppsAdapter.setData(results)
         noAppsView.visibility = if (results.isEmpty()) View.VISIBLE else View.GONE
     }
@@ -749,14 +768,19 @@ class MainActivity : Activity() {
     // --------------------------------------------------------- first launch
 
     private fun maybeAskForDefaultLauncher() {
-        if (isDefaultLauncher()) return
-        if (Prefs.roleAsked(this)) return
+        if (isDefaultLauncher()) {
+            Prefs.setRoleCompleted(this, true)
+            return
+        }
+        if (Prefs.roleCompleted(this) || Prefs.roleAsked(this)) return
         Prefs.setRoleAsked(this, true)
-        AlertDialog.Builder(this)
+        if (roleDialog?.isShowing == true) return
+        roleDialog = AlertDialog.Builder(this)
             .setTitle(R.string.set_default_launcher)
             .setMessage(R.string.set_default_message)
             .setPositiveButton(R.string.set) { _, _ -> requestDefaultLauncher() }
             .setNegativeButton(R.string.not_now, null)
+            .setOnDismissListener { roleDialog = null }
             .show()
     }
 
@@ -795,16 +819,22 @@ class MainActivity : Activity() {
     }
 
     private fun maybeAskForUsageAccess() {
-        if (hasUsageAccess()) return
+        if (hasUsageAccess()) {
+            usageDialog?.dismiss()
+            usageDialog = null
+            return
+        }
         if (Prefs.usageAsked(this)) return
         Prefs.setUsageAsked(this, true)
-        AlertDialog.Builder(this)
+        if (usageDialog?.isShowing == true) return
+        usageDialog = AlertDialog.Builder(this)
             .setTitle(R.string.usage_access_title)
             .setMessage(R.string.usage_access_message)
             .setPositiveButton(R.string.grant) { _, _ ->
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             }
             .setNegativeButton(R.string.not_now, null)
+            .setOnDismissListener { usageDialog = null }
             .show()
     }
 
