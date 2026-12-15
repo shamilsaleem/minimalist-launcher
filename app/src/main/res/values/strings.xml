@@ -60,7 +60,4 @@
     <string name="app_info">App info</string>
     <string name="no_browser">No app found to open this link</string>
     <string name="percentage">%1$d%%</string>
-    <string name="screen_off_admin_label">Turn off screen</string>
-    <string name="screen_off_admin_description">Allows Minimalist Launcher to turn the screen off when you double tap the home screen.</string>
-    <string name="screen_off_admin_explanation">Enable this device admin permission so double tapping the home screen can turn the screen off.</string>
 </resources>

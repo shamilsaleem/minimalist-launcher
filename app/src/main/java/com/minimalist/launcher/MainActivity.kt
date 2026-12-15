@@ -5,12 +5,10 @@ import android.app.Activity
 import android.app.AlarmManager
 import android.app.Dialog
 import android.app.AppOpsManager
-import android.app.admin.DevicePolicyManager
 import android.app.role.RoleManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -28,9 +26,7 @@ import android.os.Process
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.GestureDetector
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -304,6 +300,7 @@ class MainActivity : Activity() {
     private fun onPageSettled(page: Int) {
         hideKeyboard()
         if (page == 0) {
+            clearInputFocus()
             if (appsSearchInput.text.isNotEmpty()) appsSearchInput.setText("")
             resetAppsListScroll()
         }
@@ -317,6 +314,10 @@ class MainActivity : Activity() {
         updateAppsList()
         refreshScreenTime()
         applyWallpaper()
+        if (searchOverlay.visibility != View.VISIBLE && pager.currentPage == 0) {
+            clearInputFocus()
+            hideKeyboard()
+        }
         if (isDefaultLauncher()) {
             Prefs.setRoleCompleted(this, true)
             roleDialog?.dismiss()
@@ -331,6 +332,8 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
+        clearInputFocus()
+        hideKeyboard()
     }
 
     override fun onDestroy() {
@@ -386,19 +389,6 @@ class MainActivity : Activity() {
 
     private fun setupHome() {
         findViewById<View>(R.id.searchBar).setOnClickListener { openSearch() }
-
-        val homeRoot = findViewById<View>(R.id.homeRoot)
-        val doubleTapDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                turnScreenOff()
-                return true
-            }
-        })
-        homeRoot.setOnTouchListener { _, event ->
-            doubleTapDetector.onTouchEvent(event)
-            true
-        }
 
         screenTimeView.setOnClickListener {
             if (!hasUsageAccess()) {
@@ -701,28 +691,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun turnScreenOff() {
-        val admin = ComponentName(this, ScreenOffAdminReceiver::class.java)
-        val dpm = getSystemService(DevicePolicyManager::class.java)
-        if (dpm.isAdminActive(admin)) {
-            try {
-                dpm.lockNow()
-            } catch (_: SecurityException) {
-                Toast.makeText(this, R.string.screen_off_admin_description, Toast.LENGTH_SHORT).show()
-            }
-            return
-        }
-        try {
-            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.screen_off_admin_explanation))
-            }
-            startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(this, R.string.screen_off_admin_description, Toast.LENGTH_SHORT).show()
-        }
-    }
-
     private fun resetAppsListScroll() {
         if (!::appsList.isInitialized || !::allAppsAdapter.isInitialized) return
         if (allAppsAdapter.count > 0) appsList.setSelection(0)
@@ -732,11 +700,12 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
+        clearInputFocus()
+        hideKeyboard()
         if (appsSearchInput.text.isNotEmpty()) appsSearchInput.setText("")
         resetAppsListScroll()
         if (pager.currentPage == 0) return
         pager.showPage(0, animate = true)
-        hideKeyboard()
     }
 
     // --------------------------------------------------------------- search
@@ -953,8 +922,14 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun clearInputFocus() {
+        if (searchInput.hasFocus()) searchInput.clearFocus()
+        if (appsSearchInput.hasFocus()) appsSearchInput.clearFocus()
+    }
+
     private fun hideKeyboard() {
         val imm = getSystemService(InputMethodManager::class.java)
+        imm.hideSoftInputFromWindow(window.decorView.windowToken, 0)
         imm.hideSoftInputFromWindow(searchInput.windowToken, 0)
         imm.hideSoftInputFromWindow(appsSearchInput.windowToken, 0)
     }
