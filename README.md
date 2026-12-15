@@ -2,56 +2,109 @@
 
 A lightweight, fast, open source Android launcher built with native Android only.
 
-The home screen is mostly a large clock on a black background. There are no ads,
-no analytics and no third party libraries.
+The home screen is mostly a large clock on a black background. No ads, no
+analytics, no tracking and no third party libraries.
 
-## Status
+## Features
 
-The project is being built stage by stage. This section is updated as features
-are completed.
+- **Home screen** with a large clock, the date (`SAT 13th December`), the next
+  alarm and today's screen time.
+- **Four shortcuts** for Phone, Messages, Calculator and Pay. The app behind
+  each shortcut is configurable.
+- **Search** from the bottom bar: Google-style suggestions, two configurable AI
+  buttons (Claude and ChatGPT by default), installed app results and web search
+  with the selected search engine.
+- **All Apps** screen, opened by swiping in either direction. Lists normal,
+  cloned and work profile apps alphabetically. Special characters and digits
+  come first, then A to Z. The app logo is shown circular on the right.
+- **Long press menu** for any app with Close, Uninstall, App info and the app's
+  own launcher shortcuts.
+- **Launcher Settings** for clock format, clock and interface fonts, home
+  shortcuts, search engine, AI providers, wallpaper and wallpaper intensity.
+- **About** screen with developer and social links.
+- Installs and uninstalls are picked up without restarting the launcher.
+- Back never exits the launcher.
 
-- [ ] Project skeleton and build setup
-- [ ] Black theme and default launcher role
-- [ ] Home screen: clock, date, next alarm, screen time
-- [ ] Installed, cloned and work profile app cache
-- [ ] All Apps screen
-- [ ] App long press menu
-- [ ] Four home shortcuts
-- [ ] Home search: suggestions, AI buttons, app results
-- [ ] Launcher Settings
-- [ ] About screen
-- [ ] Release shrinking and final polish
+## Requirements
+
+- Android 8.0 (API 26) or newer.
+- JDK 17 or newer.
+- Android SDK platform 35 and build-tools 35.0.0, or a compatible set.
 
 ## Building
 
-Requirements:
-
-- JDK 17 or newer
-- Android SDK with platform 35 and build-tools 35.0.0 (or a compatible set)
-
-Point Gradle at your SDK with a `local.properties` file:
+Point Gradle at your SDK with a `local.properties` file in the project root:
 
 ```properties
 sdk.dir=/path/to/Android/Sdk
 ```
 
-Then build:
+Build the debug APK:
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+The APK is written to:
+
+```
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install it on a connected device:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Build a release APK with R8 and resource shrinking enabled:
+
+```bash
+./gradlew assembleRelease
+```
+
+The unsigned release APK is written to
+`app/build/outputs/apk/release/app-release-unsigned.apk`.
 
 ## Setting as the default launcher
 
 1. Install and open Minimalist Launcher.
 2. Accept the prompt to set it as the default home app.
 3. If the prompt was dismissed, open **Settings > Apps > Default apps > Home app**
-   and select **Minimalist Launcher**.
+   and select **Minimalist Launcher**, or use the **Default launcher** row in
+   Launcher Settings.
+
+Usage Access is requested once so the launcher can show today's screen time.
+It can also be granted later from Launcher Settings.
+
+## Project structure
+
+```
+app/src/main/java/com/minimalist/launcher/
+  MainActivity.kt        Home, All Apps, search overlay and gestures
+  AppRepository.kt       Cached app list across profiles, package callbacks
+  SettingsActivity.kt    Launcher Settings
+  AboutActivity.kt       About screen
+  Prefs.kt               SharedPreferences access
+  Providers.kt           Built-in search engines and AI providers
+  AppEntry.kt            An installed activity
+  UiUtil.kt              Fonts, dp helper, circular icon cropping
+  MaxHeightListView.kt   Bounded list used by the search overlay
+```
+
+## Privacy
+
+- The only network request is the Google autocomplete request used for search
+  suggestions. It is sent over `HttpURLConnection` on a background thread and
+  is cancelled when the query changes.
+- No data is collected or shared. Settings stay in local `SharedPreferences`.
+
+## Fonts
+
+The clock font is Outfit and the interface font is Inter. Both are licensed
+under the SIL Open Font License. The bundled files are subset to Latin glyphs
+to keep the APK small.
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
-
-Bundled fonts are licensed under the SIL Open Font License.

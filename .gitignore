@@ -10,3 +10,6 @@ captures/
 
 # Build spec kept locally
 Minimalist Launcher - OpenCode Build Spec.md
+
+# Build artifacts
+*.apk

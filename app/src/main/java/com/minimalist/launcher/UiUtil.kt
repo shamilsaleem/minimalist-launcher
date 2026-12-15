@@ -1,0 +1,57 @@
+package com.minimalist.launcher
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import kotlin.math.max
+
+object UiUtil {
+
+    fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density).toInt()
+
+    fun loadTypeface(context: Context, id: String): Typeface = when (id) {
+        "inter" -> context.resources.getFont(R.font.inter)
+        "outfit" -> context.resources.getFont(R.font.outfit)
+        else -> Typeface.SANS_SERIF
+    }
+
+    /** Applies the interface font to every TextView in a view tree. */
+    fun applyTypeface(root: View, typeface: Typeface) {
+        if (root is TextView) root.typeface = typeface
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) applyTypeface(root.getChildAt(i), typeface)
+        }
+    }
+
+    /**
+     * Crops an app icon to a circle. The source drawable is rendered into a
+     * small bitmap once per bind, which keeps scrolling cheap.
+     */
+    fun circularIcon(source: Drawable?, sizePx: Int): Bitmap {
+        val size = max(sizePx, 1)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val circle = Path().apply {
+            addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW)
+        }
+        canvas.clipPath(circle)
+        if (source != null) {
+            source.setBounds(0, 0, size, size)
+            source.draw(canvas)
+        } else {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.color = Color.rgb(48, 48, 48)
+            canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        }
+        return bitmap
+    }
+}
