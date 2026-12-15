@@ -19,8 +19,8 @@
         android:layout_height="match_parent"
         android:background="@color/black" />
 
-    <ViewFlipper
-        android:id="@+id/flipper"
+    <com.minimalist.launcher.SwipePager
+        android:id="@+id/pager"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
@@ -33,7 +33,7 @@
             layout="@layout/view_all_apps"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
-    </ViewFlipper>
+    </com.minimalist.launcher.SwipePager>
 
     <include
         layout="@layout/view_search"

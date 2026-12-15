@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- A launcher needs to list every installed app, including work/clone profiles. -->
     <uses-permission
@@ -38,6 +39,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
+            android:theme="@style/Theme.Minimalist.EdgeToEdge"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>

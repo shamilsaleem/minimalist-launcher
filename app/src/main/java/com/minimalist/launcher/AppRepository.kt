@@ -170,11 +170,22 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
     }
 
     fun uninstall(context: Context, entry: AppEntry) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${entry.packageName}")))
-        } catch (_: Exception) {
-            Toast.makeText(context, entry.label, Toast.LENGTH_SHORT).show()
+        val uri = Uri.fromParts("package", entry.packageName, null)
+        val intents = listOf(
+            Intent(Intent.ACTION_DELETE, uri),
+            @Suppress("DEPRECATION")
+            Intent(Intent.ACTION_UNINSTALL_PACKAGE, uri)
+        )
+        for (intent in intents) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return
+            } catch (_: Exception) {
+                // Try the next uninstall entry point.
+            }
         }
+        appInfo(context, entry)
     }
 
     fun appInfo(context: Context, entry: AppEntry) {

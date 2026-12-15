@@ -12,4 +12,6 @@
     </style>
 
     <style name="Theme.Minimalist" parent="@style/ThemeMinimalistBase" />
+
+    <style name="Theme.Minimalist.EdgeToEdge" parent="@style/Theme.Minimalist" />
 </resources>

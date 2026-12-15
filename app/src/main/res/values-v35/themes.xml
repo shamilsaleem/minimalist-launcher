@@ -4,4 +4,8 @@
     <style name="Theme.Minimalist" parent="@style/ThemeMinimalistBase">
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
+
+    <style name="Theme.Minimalist.EdgeToEdge" parent="@style/Theme.Minimalist">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">false</item>
+    </style>
 </resources>
