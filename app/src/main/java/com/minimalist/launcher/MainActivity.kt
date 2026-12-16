@@ -72,6 +72,9 @@ class MainActivity : Activity() {
 
     private lateinit var clockView: TextView
     private lateinit var dateView: TextView
+    private lateinit var adanContainer: View
+    private lateinit var adanRow: LinearLayout
+    private lateinit var adanStatus: TextView
     private lateinit var alarmRow: View
     private lateinit var alarmText: TextView
     private lateinit var screenTimeView: TextView
@@ -110,6 +113,7 @@ class MainActivity : Activity() {
     private val worker = UiUtil.newSingleThreadPool()
     private val suggestWorker = UiUtil.newSingleThreadPool()
     private val iconWorker = UiUtil.newSingleThreadPool()
+    private val adanWorker = UiUtil.newSingleThreadPool()
 
     private var uiTypeface: Typeface = Typeface.DEFAULT
     private var appliedUiFontId: String? = null
@@ -139,6 +143,15 @@ class MainActivity : Activity() {
     private val suggestConnection = AtomicReference<HttpURLConnection?>(null)
     private var timeReceiverRegistered = false
     private var hasHomeDoubleTap = false
+
+    private class AdanSlotViews(val root: View, val name: TextView, val time: TextView)
+
+    private val adanSlotViews = ArrayList<AdanSlotViews>(5)
+    private var adanGeneration = 0
+    private var adanTimetable: AdanTimetable? = null
+    private var adanFetching = false
+    private var adanFetchKey: String? = null
+    private var adanHasError = false
 
     private data class ShortcutSlot(
         val index: Int,
@@ -195,6 +208,7 @@ class MainActivity : Activity() {
                 AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> updateAlarm()
                 else -> {
                     updateClockAndDate()
+                    updateAdanTimes()
                     updateAlarm()
                     refreshScreenTime(force = false)
                 }
@@ -217,6 +231,9 @@ class MainActivity : Activity() {
 
         clockView = findViewById(R.id.clock)
         dateView = findViewById(R.id.date)
+        adanContainer = findViewById(R.id.adanContainer)
+        adanRow = findViewById(R.id.adanRow)
+        adanStatus = findViewById(R.id.adanStatus)
         alarmRow = findViewById(R.id.alarmRow)
         alarmText = findViewById(R.id.alarmText)
         screenTimeView = findViewById(R.id.screenTime)
@@ -337,6 +354,7 @@ class MainActivity : Activity() {
         super.onResume()
         applyPreferences()
         updateClockAndDate()
+        updateAdanTimes()
         updateAlarm()
         updateAppsList()
         refreshScreenTime(force = false)
@@ -381,6 +399,7 @@ class MainActivity : Activity() {
         destroyed = true
         suggestGeneration++
         screenTimeGeneration++
+        adanGeneration++
         unregisterTimeReceiver()
         handler.removeCallbacksAndMessages(null)
         pager.onPageSettled = null
@@ -396,6 +415,7 @@ class MainActivity : Activity() {
         worker.shutdownNow()
         suggestWorker.shutdownNow()
         iconWorker.shutdownNow()
+        adanWorker.shutdownNow()
         circularIconCache.evictAll()
         dateFormats.clear()
         super.onDestroy()
@@ -505,6 +525,18 @@ class MainActivity : Activity() {
             cell.setOnClickListener { launchShortcut(slot) }
             shortcutsContainer.addView(cell)
         }
+
+        for (i in 0 until 5) {
+            val cell = layoutInflater.inflate(R.layout.item_adan_prayer, adanRow, false)
+            adanSlotViews.add(
+                AdanSlotViews(
+                    root = cell,
+                    name = cell.findViewById(R.id.prayerName),
+                    time = cell.findViewById(R.id.prayerTime)
+                )
+            )
+            adanRow.addView(cell)
+        }
     }
 
     private fun applyPreferences() {
@@ -575,6 +607,134 @@ class MainActivity : Activity() {
             alarmText.text = formatDate(pattern, Date(nextAlarm.triggerTime))
             alarmRow.visibility = View.VISIBLE
         }
+    }
+
+    private fun updateAdanTimes() {
+        val location = Prefs.adanLocation(this)
+        if (location == null) {
+            adanGeneration++
+            adanTimetable = null
+            adanFetching = false
+            adanFetchKey = null
+            adanHasError = false
+            adanContainer.visibility = View.GONE
+            return
+        }
+
+        val now = Calendar.getInstance()
+        val year = AdanRepository.currentYear(now)
+        val key = "$location|$year"
+        val loaded = adanTimetable
+        if (loaded != null && loaded.locationId == location && loaded.year == year) {
+            renderAdanDay(loaded, now)
+            return
+        }
+
+        adanTimetable = null
+        if (adanFetching && adanFetchKey == key) return
+        if (adanFetchKey != key) {
+            adanHasError = false
+        }
+        adanFetchKey = key
+        adanFetching = true
+        val generation = ++adanGeneration
+        if (destroyed || adanWorker.isShutdown) return
+        val appContext = applicationContext
+        adanWorker.execute {
+            if (destroyed || generation != adanGeneration) return@execute
+            val cached = AdanRepository.loadCached(appContext, location, year)
+            if (cached != null) {
+                handler.post {
+                    if (!destroyed && generation == adanGeneration) {
+                        onAdanResult(key, AdanRepository.Result.Success(cached))
+                    }
+                }
+                return@execute
+            }
+            handler.post {
+                if (!destroyed && generation == adanGeneration && !adanHasError) {
+                    showAdanStatus(R.string.adan_loading)
+                }
+            }
+            val result = AdanRepository.fetchAndCache(appContext, location, year)
+            handler.post {
+                if (!destroyed && generation == adanGeneration) {
+                    onAdanResult(key, result)
+                }
+            }
+        }
+    }
+
+    private fun onAdanResult(key: String, result: AdanRepository.Result) {
+        if (adanFetchKey != key) return
+        adanFetching = false
+        when (result) {
+            is AdanRepository.Result.Success -> {
+                adanHasError = false
+                adanTimetable = result.timetable
+                renderAdanDay(result.timetable, Calendar.getInstance())
+            }
+            is AdanRepository.Result.Error -> {
+                adanHasError = true
+                adanTimetable = null
+                showAdanStatus(R.string.adan_api_error)
+            }
+        }
+    }
+
+    private fun showAdanStatus(messageRes: Int) {
+        adanContainer.visibility = View.VISIBLE
+        adanRow.visibility = View.GONE
+        adanStatus.visibility = View.VISIBLE
+        adanStatus.setText(messageRes)
+        adanStatus.typeface = uiTypeface
+    }
+
+    private fun renderAdanDay(timetable: AdanTimetable, now: Calendar) {
+        val isoDate = AdanRepository.formatIsoDate(now)
+        val dayTimes = timetable.daysByDate[isoDate]
+        if (dayTimes == null || dayTimes.prayers.size != 5 || adanSlotViews.size != 5) {
+            adanHasError = true
+            showAdanStatus(R.string.adan_api_error)
+            return
+        }
+
+        val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        val nextIndex = dayTimes.prayers.indexOfFirst { it.minutesOfDay > nowMinutes }
+            .let { if (it >= 0) it else 0 }
+
+        val pattern = if (Prefs.clock24(this)) "HH:mm" else "h:mm a"
+        val prayerCal = Calendar.getInstance()
+        for (i in 0 until 5) {
+            val prayer = dayTimes.prayers[i]
+            prayerCal.set(Calendar.HOUR_OF_DAY, prayer.hour)
+            prayerCal.set(Calendar.MINUTE, prayer.minute)
+            prayerCal.set(Calendar.SECOND, 0)
+            prayerCal.set(Calendar.MILLISECOND, 0)
+            val formattedTime = formatDate(pattern, prayerCal.time)
+            val slot = adanSlotViews[i]
+            val isNext = i == nextIndex
+
+            slot.name.setText(prayer.nameRes)
+            slot.time.text = formattedTime
+            if (isNext) {
+                slot.root.setBackgroundResource(R.drawable.bg_adan_next)
+                slot.name.setTextColor(0xFFFFFFFF.toInt())
+                slot.time.setTextColor(0xFFFFFFFF.toInt())
+                slot.name.setTypeface(uiTypeface, Typeface.BOLD)
+                slot.time.setTypeface(uiTypeface, Typeface.BOLD)
+            } else {
+                slot.root.background = null
+                slot.name.setTextColor(0x80FFFFFF.toInt())
+                slot.time.setTextColor(0xB3FFFFFF.toInt())
+                slot.name.setTypeface(uiTypeface, Typeface.NORMAL)
+                slot.time.setTypeface(uiTypeface, Typeface.NORMAL)
+            }
+        }
+
+        adanContainer.visibility = View.VISIBLE
+        adanStatus.visibility = View.GONE
+        adanRow.visibility = View.VISIBLE
     }
 
     private fun refreshScreenTime(force: Boolean) {

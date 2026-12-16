@@ -11,7 +11,12 @@ analytics, no tracking and no third party libraries.
 
 - **Home screen** with a large clock, the date (`SAT 13th December`), the next
   alarm and today's screen time. Swipe down on Home to open Android quick
-  settings.
+  settings, or double tap on Home to launch a configurable app (none by
+  default).
+- **Adan times** (optional) above the clock showing all five daily prayer times
+  (Fajr, Dhuhr, Asr, Maghrib, Isha) with the next prayer highlighted. Disabled
+  by default (`None`); set a location slug in Launcher Settings to fetch and
+  cache that year's timetable from `api.azantimes.in` until the next year.
 - **Four shortcuts** for Phone, Messages, Calculator and Pay. The app behind
   each shortcut is configurable.
 - **Search** from the bottom bar: Google-style suggestions, two configurable AI
@@ -23,7 +28,8 @@ analytics, no tracking and no third party libraries.
 - **Long press menu** for any app with Close, Uninstall, App info and the app's
   own launcher shortcuts.
 - **Launcher Settings** for clock format, clock and interface fonts, home
-  shortcuts, search engine, AI providers, wallpaper and wallpaper intensity.
+  shortcuts, double tap home app, Adan location, search engine, AI providers,
+  wallpaper and wallpaper intensity.
 - **About** screen with developer and social links.
 - Installs and uninstalls are picked up without restarting the launcher.
 - Back never exits the launcher.
@@ -89,7 +95,8 @@ app/src/main/java/com/minimalist/launcher/
   AppRepository.kt       Cached app list across profiles, package callbacks
   SettingsActivity.kt    Launcher Settings
   AboutActivity.kt       About screen
-  ThemedDialogs.kt       Themed message and chooser dialogs
+  ThemedDialogs.kt       Themed message, chooser and input dialogs
+  AdanRepository.kt      Annual Adan timetable fetch and local year cache
   Prefs.kt               SharedPreferences access
   Providers.kt           Built-in search engines and AI providers
   AppEntry.kt            An installed activity
@@ -99,9 +106,11 @@ app/src/main/java/com/minimalist/launcher/
 
 ## Privacy
 
-- The only network request is the Google autocomplete request used for search
-  suggestions. It is sent over `HttpURLConnection` on a background thread and
-  is cancelled when the query changes.
+- Network requests are limited to Google autocomplete search suggestions (sent
+  over `HttpURLConnection` on a background thread and cancelled when the query
+  changes) and the optional annual Adan timetable fetch from `api.azantimes.in`
+  when an Adan location is configured (cached locally for the year; no request
+  is made when set to None).
 - No data is collected or shared. Settings stay in local `SharedPreferences`.
 
 ## Fonts

@@ -64,4 +64,17 @@
     <string name="app_info">App info</string>
     <string name="no_browser">No app found to open this link</string>
     <string name="percentage">%1$d%%</string>
+    <string name="adan_location">Adan location</string>
+    <string name="adan_location_description">Enter a location slug from azantimes.in (for example, kozhikode-south-assembly-constituency).</string>
+    <string name="adan_location_hint">kozhikode-south-assembly-constituency</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="clear">Clear</string>
+    <string name="adan_loading">Loading Adan times…</string>
+    <string name="adan_api_error">Error in Adan API</string>
+    <string name="prayer_fajr">Fajr</string>
+    <string name="prayer_dhuhr">Dhuhr</string>
+    <string name="prayer_asr">Asr</string>
+    <string name="prayer_maghrib">Maghrib</string>
+    <string name="prayer_isha">Isha</string>
 </resources>

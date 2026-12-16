@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.BaseAdapter
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ListView
 import android.widget.TextView
@@ -69,6 +72,74 @@ object ThemedDialogs {
         applyFont(activity, view)
         dialog.setContentView(view)
         prepare(dialog, activity)
+        return dialog
+    }
+
+    fun showInput(
+        activity: Activity,
+        title: String,
+        subtitle: String?,
+        hint: String,
+        initialValue: String?,
+        positiveLabel: String,
+        negativeLabel: String,
+        neutralLabel: String?,
+        onSave: (String) -> Unit,
+        onNeutral: (() -> Unit)? = null
+    ): Dialog {
+        val dialog = Dialog(activity)
+        val view = LayoutInflater.from(activity).inflate(R.layout.dialog_input, null, false)
+        view.findViewById<TextView>(R.id.dialogTitle).text = title
+        val subtitleView = view.findViewById<TextView>(R.id.dialogSubtitle)
+        if (subtitle.isNullOrEmpty()) {
+            subtitleView.visibility = View.GONE
+        } else {
+            subtitleView.text = subtitle
+        }
+        val input = view.findViewById<EditText>(R.id.dialogInput)
+        input.hint = hint
+        if (!initialValue.isNullOrEmpty()) {
+            input.setText(initialValue)
+            input.setSelection(initialValue.length)
+        }
+        val submit = {
+            dialog.dismiss()
+            onSave(input.text.toString())
+        }
+        input.setOnEditorActionListener { _, actionId, event ->
+            val isDone = actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)
+            if (isDone) {
+                submit()
+                true
+            } else {
+                false
+            }
+        }
+        val positive = view.findViewById<TextView>(R.id.dialogPositive)
+        positive.text = positiveLabel
+        positive.setOnClickListener { submit() }
+
+        val negative = view.findViewById<TextView>(R.id.dialogNegative)
+        negative.text = negativeLabel
+        negative.setOnClickListener { dialog.dismiss() }
+
+        val neutral = view.findViewById<TextView>(R.id.dialogNeutral)
+        if (neutralLabel.isNullOrEmpty()) {
+            neutral.visibility = View.GONE
+        } else {
+            neutral.text = neutralLabel
+            neutral.setOnClickListener {
+                dialog.dismiss()
+                onNeutral?.invoke()
+            }
+        }
+
+        applyFont(activity, view)
+        dialog.setContentView(view)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        prepare(dialog, activity)
+        input.requestFocus()
         return dialog
     }
 

@@ -21,6 +21,7 @@ object Prefs {
     private const val KEY_USAGE_ASKED = "usage_asked"
     private const val KEY_SHORTCUT_PREFIX = "shortcut_"
     private const val KEY_HOME_DOUBLE_TAP = "home_double_tap"
+    private const val KEY_ADAN_LOCATION = "adan_location"
 
     fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -93,6 +94,17 @@ object Prefs {
         val editor = prefs(context).edit()
         if (component == null) editor.remove(KEY_HOME_DOUBLE_TAP)
         else editor.putString(KEY_HOME_DOUBLE_TAP, component)
+        editor.apply()
+    }
+
+    fun adanLocation(context: Context): String? =
+        prefs(context).getString(KEY_ADAN_LOCATION, null)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun setAdanLocation(context: Context, location: String?) {
+        val normalized = location?.trim()?.takeIf { it.isNotEmpty() }
+        val editor = prefs(context).edit()
+        if (normalized == null) editor.remove(KEY_ADAN_LOCATION)
+        else editor.putString(KEY_ADAN_LOCATION, normalized)
         editor.apply()
     }
 

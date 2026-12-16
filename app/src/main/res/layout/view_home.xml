@@ -24,6 +24,36 @@
             android:gravity="center"
             android:orientation="vertical">
 
+            <FrameLayout
+                android:id="@+id/adanContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="18dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/adanRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/adanStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_adan_next"
+                    android:paddingStart="12dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="6dp"
+                    android:textColor="@color/dim_white"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
             <TextView
                 android:id="@+id/clock"
                 android:layout_width="match_parent"

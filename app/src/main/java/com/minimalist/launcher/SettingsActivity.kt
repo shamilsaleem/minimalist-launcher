@@ -118,6 +118,11 @@ class SettingsActivity : Activity() {
             }
         }
 
+        addRow(
+            getString(R.string.adan_location),
+            { Prefs.adanLocation(this) ?: getString(R.string.none) }
+        ) { showAdanLocationDialog() }
+
         addRow(getString(R.string.search_engine), { Providers.searchEngine(Prefs.searchEngineId(this)).name }) {
             showSearchEngineDialog()
         }
@@ -326,6 +331,35 @@ class SettingsActivity : Activity() {
             onSave(if (which == 0) null else apps[which - 1].key)
             refreshRows()
         }
+    }
+
+    private fun showAdanLocationDialog() {
+        val current = Prefs.adanLocation(this)
+        val dialog = ThemedDialogs.showInput(
+            activity = this,
+            title = getString(R.string.adan_location),
+            subtitle = getString(R.string.adan_location_description),
+            hint = getString(R.string.adan_location_hint),
+            initialValue = current,
+            positiveLabel = getString(R.string.save),
+            negativeLabel = getString(R.string.cancel),
+            neutralLabel = if (current != null) getString(R.string.clear) else null,
+            onSave = { value ->
+                val normalized = value.trim().takeIf { it.isNotEmpty() }
+                if (normalized != current) {
+                    Prefs.setAdanLocation(this, normalized)
+                    AdanRepository.clearCache(this)
+                }
+                refreshRows()
+            },
+            onNeutral = {
+                Prefs.setAdanLocation(this, null)
+                AdanRepository.clearCache(this)
+                refreshRows()
+            }
+        )
+        dialogs.add(dialog)
+        dialog.setOnDismissListener { dialogs.remove(dialog) }
     }
 
     private fun chooseWallpaper() {
