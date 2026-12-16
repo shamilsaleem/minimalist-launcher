@@ -1274,6 +1274,7 @@ class MainActivity : Activity() {
     private fun updateSearchLogo() {
         val active = activeSearch
         if (active == null) {
+            searchInput.setHint(R.string.search_home)
             searchLogo.setImageResource(R.drawable.ic_search)
             searchLogo.background = null
             searchLogo.backgroundTintList = null
@@ -1281,6 +1282,15 @@ class MainActivity : Activity() {
             searchLogo.alpha = 0.8f
             return
         }
+        searchInput.setHint(
+            when (active.kind) {
+                CustomSearchKind.CONTACTS_CALL -> R.string.search_hint_call
+                CustomSearchKind.CONTACTS_WA -> R.string.search_hint_whatsapp
+                CustomSearchKind.YOUTUBE -> R.string.search_hint_youtube
+                CustomSearchKind.YOUTUBE_MUSIC -> R.string.search_hint_ytmusic
+                CustomSearchKind.AI -> R.string.search_hint_ai
+            }
+        )
         val iconRes = if (active.kind == CustomSearchKind.AI) {
             Providers.aiProvider(Prefs.aiOneId(this)).iconRes
         } else {

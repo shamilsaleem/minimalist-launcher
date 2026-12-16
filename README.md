@@ -5,7 +5,7 @@ A lightweight, fast, open source Android launcher built with native Android only
 The home screen is mostly a large clock on a black background. No ads, no
 analytics, no tracking and no third party libraries.
 
-![Minimalist Launcher home screen and search](docs/screenshot.jpg)
+![Minimalist Launcher](docs/banner.png)
 
 ## Features
 
@@ -22,6 +22,19 @@ analytics, no tracking and no third party libraries.
 - **Search** from the bottom bar: Google-style suggestions, two configurable AI
   buttons (Claude and ChatGPT by default), installed app results and web search
   with the selected search engine.
+- **Custom search shortcuts** in the search field. Type a shortcut followed by a
+  space to switch the search mode; the lens icon becomes a circular shortcut
+  logo, AI buttons hide, and the placeholder changes to match:
+  - `.call ` searches contacts and calls the selected contact.
+  - `.wa ` searches contacts and opens the selected contact in WhatsApp.
+  - `.yt ` searches YouTube with suggestions and enables the suggestion arrow.
+  - `.ytm ` searches YouTube Music with suggestions and enables the arrow.
+  - `.ai ` sends the query to the first configured AI provider.
+  Press Backspace at the start of the field (or on an empty field) to remove the
+  shortcut and return to normal search and apps. Contact results show the
+  contact photo, or a colored circle with the first letter when no photo exists.
+  Shortcut search only runs when a known shortcut and a space are entered; all
+  other queries behave as normal search.
 - **All Apps** screen, opened by swiping in either direction. Lists normal,
   cloned and work profile apps alphabetically. Special characters and digits
   come first, then A to Z. The app logo is shown circular on the right.
@@ -100,17 +113,24 @@ app/src/main/java/com/minimalist/launcher/
   Prefs.kt               SharedPreferences access
   Providers.kt           Built-in search engines and AI providers
   AppEntry.kt            An installed activity
-  UiUtil.kt              Fonts, dp helper, circular icon cropping
+  UiUtil.kt              Fonts, dp helper, circular icon cropping, letter avatars
   MaxHeightListView.kt   Bounded list used by the search overlay
+  SearchShortcuts.kt     Custom .call/.wa/.yt/.ytm/.ai shortcut definitions
+  SearchEditText.kt      Search field with Backspace-at-start handling
+  Contacts.kt            On-device contacts query and avatar colors
 ```
 
 ## Privacy
 
 - Network requests are limited to Google autocomplete search suggestions (sent
   over `HttpURLConnection` on a background thread and cancelled when the query
-  changes) and the optional annual Adan timetable fetch from `api.azantimes.in`
-  when an Adan location is configured (cached locally for the year; no request
-  is made when set to None).
+  changes; `.yt` and `.ytm` reuse the same endpoint with the YouTube dataset)
+  and the optional annual Adan timetable fetch from `api.azantimes.in` when an
+  Adan location is configured (cached locally for the year; no request is made
+  when set to None).
+- Contacts are read on-device only for `.call` and `.wa` searches after
+  Contacts permission is granted. Calling a contact uses the Phone permission;
+  if it is not granted, the dialer is opened instead. Nothing is uploaded.
 - No data is collected or shared. Settings stay in local `SharedPreferences`.
 
 ## Fonts

@@ -3,6 +3,11 @@
     <string name="app_name">Minimalist Launcher</string>
     <string name="search_apps">Search apps</string>
     <string name="search_home">Search or Ask AI</string>
+    <string name="search_hint_call">Call someone</string>
+    <string name="search_hint_whatsapp">Open WhatsApp</string>
+    <string name="search_hint_youtube">Search YouTube</string>
+    <string name="search_hint_ytmusic">Search YT Music</string>
+    <string name="search_hint_ai">Ask AI</string>
     <string name="back">Back</string>
     <string name="use_suggestion">Use suggestion</string>
     <string name="launcher_settings">Launcher Settings</string>
