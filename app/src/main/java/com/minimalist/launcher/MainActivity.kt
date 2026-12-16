@@ -457,6 +457,37 @@ class MainActivity : Activity() {
         }
     }
 
+    // Swipe up on the home page opens search (same as tapping the bottom search bar).
+    // Observed here, without consuming events, so the pager and home page keep working as before.
+    private var swipeUpDownX = 0f
+    private var swipeUpDownY = 0f
+    private var swipeUpTracking = false
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                swipeUpDownX = ev.x
+                swipeUpDownY = ev.y
+                swipeUpTracking = pager.currentPage == 0 &&
+                    searchOverlay.visibility != View.VISIBLE
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> swipeUpTracking = false
+        }
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP && swipeUpTracking) {
+            swipeUpTracking = false
+            val density = resources.displayMetrics.density
+            val dx = ev.x - swipeUpDownX
+            val dy = ev.y - swipeUpDownY
+            if (dy <= -80f * density && abs(dy) > abs(dx) * 1.5f &&
+                pager.currentPage == 0 && searchOverlay.visibility != View.VISIBLE
+            ) {
+                openSearch()
+            }
+        }
+        return handled
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_ROLE && isDefaultLauncher()) {

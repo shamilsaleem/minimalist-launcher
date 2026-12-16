@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Minimalist Launcher</string>
-    <string name="search">Search</string>
+    <string name="search_apps">Search apps</string>
     <string name="search_home">Search or Ask AI</string>
     <string name="back">Back</string>
     <string name="use_suggestion">Use suggestion</string>
