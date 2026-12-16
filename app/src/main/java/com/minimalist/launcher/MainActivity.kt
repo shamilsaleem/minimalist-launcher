@@ -1,5 +1,6 @@
 package com.minimalist.launcher
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlarmManager
@@ -13,9 +14,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -86,12 +90,15 @@ class MainActivity : Activity() {
 
     private lateinit var searchOverlay: View
     private lateinit var searchContent: View
-    private lateinit var searchInput: EditText
+    private lateinit var searchLogo: ImageView
+    private lateinit var searchInput: SearchEditText
     private lateinit var suggestionsList: ListView
     private lateinit var suggestionsAdapter: SuggestionAdapter
     private lateinit var searchAppsList: ListView
     private lateinit var searchAppsAdapter: AppAdapter
+    private lateinit var contactsAdapter: ContactAdapter
     private lateinit var noAppsView: TextView
+    private lateinit var aiButtonsRow: View
 
     private lateinit var aiButton1: View
     private lateinit var aiIcon1: ImageView
@@ -114,6 +121,7 @@ class MainActivity : Activity() {
     private val suggestWorker = UiUtil.newSingleThreadPool()
     private val iconWorker = UiUtil.newSingleThreadPool()
     private val adanWorker = UiUtil.newSingleThreadPool()
+    private val contentWorker = UiUtil.newSingleThreadPool()
 
     private var uiTypeface: Typeface = Typeface.DEFAULT
     private var appliedUiFontId: String? = null
@@ -143,6 +151,11 @@ class MainActivity : Activity() {
     private val suggestConnection = AtomicReference<HttpURLConnection?>(null)
     private var timeReceiverRegistered = false
     private var hasHomeDoubleTap = false
+
+    private var activeSearch: CustomSearch? = null
+    private var suppressSearchWatcher = false
+    private var contactsGeneration = 0
+    private var pendingCallNumber: String? = null
 
     private class AdanSlotViews(val root: View, val name: TextView, val time: TextView)
 
@@ -245,11 +258,14 @@ class MainActivity : Activity() {
 
         searchOverlay = findViewById(R.id.searchOverlay)
         searchContent = findViewById(R.id.searchContent)
+        searchLogo = findViewById(R.id.searchLogo)
         searchInput = findViewById(R.id.searchInput)
         suggestionsList = findViewById(R.id.suggestionsList)
         searchAppsList = findViewById(R.id.searchAppsList)
         searchAppsAdapter = AppAdapter(searchStyle = true)
+        contactsAdapter = ContactAdapter()
         suggestionsAdapter = SuggestionAdapter()
+        aiButtonsRow = findViewById(R.id.aiButtonsRow)
 
         aiButton1 = findViewById(R.id.aiButton1)
         aiIcon1 = findViewById(R.id.aiIcon1)
@@ -416,6 +432,7 @@ class MainActivity : Activity() {
         suggestWorker.shutdownNow()
         iconWorker.shutdownNow()
         adanWorker.shutdownNow()
+        contentWorker.shutdownNow()
         circularIconCache.evictAll()
         dateFormats.clear()
         super.onDestroy()
@@ -493,6 +510,32 @@ class MainActivity : Activity() {
         if (requestCode == REQ_ROLE && isDefaultLauncher()) {
             Prefs.setRoleCompleted(this, true)
             maybeAskForUsageAccess()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            REQ_CONTACTS -> {
+                val active = activeSearch
+                if (active != null && (active.kind == CustomSearchKind.CONTACTS_CALL ||
+                        active.kind == CustomSearchKind.CONTACTS_WA)
+                ) {
+                    updateContactResults(searchInput.text.toString())
+                }
+            }
+            REQ_CALL -> {
+                val number = pendingCallNumber
+                pendingCallNumber = null
+                if (!number.isNullOrEmpty()) {
+                    if (granted) performCall(number) else performDial(number)
+                }
+            }
         }
     }
 
@@ -1068,18 +1111,38 @@ class MainActivity : Activity() {
 
         suggestionsList.adapter = suggestionsAdapter
         suggestionsList.setOnItemClickListener { _, _, position, _ ->
-            performWebSearch(suggestionsAdapter.getItem(position) as String)
+            if (activeSearch == null) {
+                performWebSearch(suggestionsAdapter.getItem(position) as String)
+            }
         }
 
         searchAppsList.adapter = searchAppsAdapter
         searchAppsList.setOnItemClickListener { _, _, position, _ ->
-            val entry = searchAppsAdapter.getItem(position) as AppEntry
-            closeSearch()
-            repo.launch(this, entry)
+            val active = activeSearch
+            if (active == null) {
+                val entry = searchAppsAdapter.getItem(position) as AppEntry
+                closeSearch()
+                repo.launch(this, entry)
+            } else {
+                when (active.kind) {
+                    CustomSearchKind.CONTACTS_CALL, CustomSearchKind.CONTACTS_WA -> {
+                        launchContact(contactsAdapter.getItem(position) as ContactEntry)
+                    }
+                    CustomSearchKind.YOUTUBE, CustomSearchKind.YOUTUBE_MUSIC -> {
+                        val query = suggestionsAdapter.getItem(position) as String
+                        performSearchUrl(active.searchUrl.orEmpty(), query)
+                    }
+                    CustomSearchKind.AI -> Unit
+                }
+            }
         }
         searchAppsList.setOnItemLongClickListener { _, _, position, _ ->
-            showAppMenu(searchAppsAdapter.getItem(position) as AppEntry)
-            true
+            if (activeSearch != null) {
+                false
+            } else {
+                showAppMenu(searchAppsAdapter.getItem(position) as AppEntry)
+                true
+            }
         }
 
         noAppsView = findViewById(R.id.noApps)
@@ -1088,19 +1151,37 @@ class MainActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
-                updateSearchResults()
-                scheduleSuggestions(s?.toString().orEmpty())
+                if (suppressSearchWatcher) return@afterTextChanged
+                handleSearchTextChanged(s?.toString().orEmpty())
             }
         })
-        searchInput.setOnEditorActionListener { _, actionId, event ->
-            val isSearch = actionId == EditorInfo.IME_ACTION_SEARCH ||
-                (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER)
-            if (isSearch) {
-                performWebSearch(searchInput.text.toString())
+        searchInput.onBackspaceAtStart = {
+            if (activeSearch != null) {
+                deactivateShortcut()
                 true
             } else {
                 false
             }
+        }
+        searchInput.setOnEditorActionListener { _, actionId, event ->
+            val isSearch = actionId == EditorInfo.IME_ACTION_SEARCH ||
+                (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER)
+            if (!isSearch) return@setOnEditorActionListener false
+            val active = activeSearch
+            if (active == null) {
+                performWebSearch(searchInput.text.toString())
+            } else {
+                when (active.kind) {
+                    CustomSearchKind.YOUTUBE, CustomSearchKind.YOUTUBE_MUSIC -> {
+                        performSearchUrl(active.searchUrl.orEmpty(), searchInput.text.toString())
+                    }
+                    CustomSearchKind.AI -> {
+                        openAi(Providers.aiProvider(Prefs.aiOneId(this)), searchInput.text.toString())
+                    }
+                    CustomSearchKind.CONTACTS_CALL, CustomSearchKind.CONTACTS_WA -> Unit
+                }
+            }
+            true
         }
 
         aiButton1.setOnClickListener {
@@ -1111,14 +1192,127 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openSearch() {
-        searchOverlay.visibility = View.VISIBLE
-        searchInput.setText("")
-        suggestions.clear()
-        suggestionsAdapter.notifyDataSetChanged()
-        suggestionsList.visibility = View.INVISIBLE
+    private fun handleSearchTextChanged(raw: String) {
+        val active = activeSearch
+        if (active == null) {
+            val parsed = SearchShortcuts.parse(raw)
+            if (parsed != null) {
+                activateShortcut(parsed.first, parsed.second)
+            } else {
+                updateSearchResults()
+                scheduleSuggestions(raw)
+            }
+            return
+        }
+        when (active.kind) {
+            CustomSearchKind.CONTACTS_CALL, CustomSearchKind.CONTACTS_WA -> {
+                updateContactResults(raw)
+            }
+            CustomSearchKind.YOUTUBE, CustomSearchKind.YOUTUBE_MUSIC -> {
+                scheduleSuggestions(raw, ds = "yt", custom = true)
+            }
+            CustomSearchKind.AI -> Unit
+        }
+    }
+
+    private fun activateShortcut(shortcut: CustomSearch, initialQuery: String) {
+        activeSearch = shortcut
+        suppressSearchWatcher = true
+        if (searchInput.text.toString() != initialQuery) {
+            searchInput.setText(initialQuery)
+            searchInput.setSelection(initialQuery.length)
+        }
+        suppressSearchWatcher = false
+
+        clearSuggestionsAndCancel()
+        contactsGeneration++
+        handler.removeCallbacksAndMessages(CONTACT_TOKEN)
+        contactsAdapter.setData(emptyList())
         searchAppsAdapter.setData(emptyList())
         noAppsView.visibility = View.GONE
+        updateSearchLogo()
+        aiButtonsRow.visibility = View.GONE
+        suggestionsList.visibility = View.INVISIBLE
+
+        when (shortcut.kind) {
+            CustomSearchKind.CONTACTS_CALL, CustomSearchKind.CONTACTS_WA -> {
+                searchAppsList.adapter = contactsAdapter
+                if (!hasContactsPermission()) {
+                    requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
+                }
+                updateContactResults(initialQuery)
+            }
+            CustomSearchKind.YOUTUBE, CustomSearchKind.YOUTUBE_MUSIC -> {
+                searchAppsList.adapter = suggestionsAdapter
+                suggestions.clear()
+                suggestionsAdapter.notifyDataSetChanged()
+                scheduleSuggestions(initialQuery, ds = "yt", custom = true)
+            }
+            CustomSearchKind.AI -> {
+                searchAppsList.adapter = searchAppsAdapter
+                searchAppsAdapter.setData(emptyList())
+            }
+        }
+    }
+
+    private fun deactivateShortcut() {
+        if (activeSearch == null) return
+        activeSearch = null
+        contactsGeneration++
+        handler.removeCallbacksAndMessages(CONTACT_TOKEN)
+        contactsAdapter.setData(emptyList())
+        searchAppsList.adapter = searchAppsAdapter
+        noAppsView.visibility = View.GONE
+        updateSearchLogo()
+        aiButtonsRow.visibility = View.VISIBLE
+        clearSuggestionsAndCancel()
+        val text = searchInput.text.toString()
+        updateSearchResults()
+        scheduleSuggestions(text)
+    }
+
+    private fun updateSearchLogo() {
+        val active = activeSearch
+        if (active == null) {
+            searchLogo.setImageResource(R.drawable.ic_search)
+            searchLogo.background = null
+            searchLogo.backgroundTintList = null
+            searchLogo.setPadding(0, 0, 0, 0)
+            searchLogo.alpha = 0.8f
+            return
+        }
+        val iconRes = if (active.kind == CustomSearchKind.AI) {
+            Providers.aiProvider(Prefs.aiOneId(this)).iconRes
+        } else {
+            active.iconRes
+        }
+        searchLogo.setImageResource(iconRes)
+        searchLogo.setBackgroundResource(R.drawable.bg_search_logo)
+        searchLogo.backgroundTintList = ColorStateList.valueOf(active.logoColor)
+        val pad = UiUtil.dp(this, 5)
+        searchLogo.setPadding(pad, pad, pad, pad)
+        searchLogo.alpha = 1f
+    }
+
+    private fun resetSearchUi() {
+        activeSearch = null
+        contactsGeneration++
+        handler.removeCallbacksAndMessages(CONTACT_TOKEN)
+        contactsAdapter.setData(emptyList())
+        searchAppsAdapter.setData(emptyList())
+        searchAppsList.adapter = searchAppsAdapter
+        clearSuggestionsAndCancel()
+        noAppsView.visibility = View.GONE
+        updateSearchLogo()
+        aiButtonsRow.visibility = View.VISIBLE
+    }
+
+    private fun openSearch() {
+        suppressSearchWatcher = true
+        searchOverlay.visibility = View.VISIBLE
+        searchInput.setText("")
+        suppressSearchWatcher = false
+        resetSearchUi()
         updateAiButtons()
         searchInput.requestFocus()
         searchInput.post {
@@ -1138,17 +1332,13 @@ class MainActivity : Activity() {
     }
 
     private fun closeSearch() {
-        suggestGeneration++
-        handler.removeCallbacksAndMessages(SUGGEST_TOKEN)
-        cancelPendingSuggestionConnection(forDestroy = false)
+        suppressSearchWatcher = true
         searchOverlay.visibility = View.GONE
         searchInput.setText("")
+        suppressSearchWatcher = false
+        resetSearchUi()
         searchInput.clearFocus()
         suggestionsList.visibility = View.GONE
-        suggestions.clear()
-        suggestionsAdapter.notifyDataSetChanged()
-        searchAppsAdapter.setData(emptyList())
-        noAppsView.visibility = View.GONE
         hideKeyboard()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             pager.setRenderEffect(null)
@@ -1162,10 +1352,14 @@ class MainActivity : Activity() {
         val second = Providers.aiProvider(Prefs.aiTwoId(this))
         aiIcon2.setImageResource(second.iconRes)
         aiLabel2.text = second.name
+        if (activeSearch?.kind == CustomSearchKind.AI) updateSearchLogo()
     }
 
     private fun updateSearchResults() {
         if (!::noAppsView.isInitialized) return
+        if (activeSearch != null) return
+        searchAppsList.adapter = searchAppsAdapter
+        noAppsView.setText(R.string.no_apps)
         val query = searchInput.text.toString().trim()
         if (query.isEmpty()) {
             searchAppsAdapter.setData(emptyList())
@@ -1178,7 +1372,108 @@ class MainActivity : Activity() {
         if (results.isNotEmpty()) scrollListToBottom(searchAppsList, searchAppsAdapter)
     }
 
-    private fun scheduleSuggestions(query: String) {
+    private fun hasContactsPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    private fun updateContactResults(raw: String) {
+        val active = activeSearch ?: return
+        if (active.kind != CustomSearchKind.CONTACTS_CALL &&
+            active.kind != CustomSearchKind.CONTACTS_WA
+        ) {
+            return
+        }
+        contactsGeneration++
+        val generation = contactsGeneration
+        handler.removeCallbacksAndMessages(CONTACT_TOKEN)
+        val query = raw.trim()
+        if (query.isEmpty() || !hasContactsPermission()) {
+            contactsAdapter.setData(emptyList())
+            noAppsView.visibility = View.GONE
+            return
+        }
+        handler.postAtTime(
+            {
+                if (destroyed || generation != contactsGeneration) return@postAtTime
+                if (contentWorker.isShutdown) return@postAtTime
+                val appContext = applicationContext
+                contentWorker.execute {
+                    val results = ContactsRepository.query(appContext, query)
+                    handler.post {
+                        if (destroyed || generation != contactsGeneration) return@post
+                        val current = activeSearch
+                        if (current != null && (current.kind == CustomSearchKind.CONTACTS_CALL ||
+                                current.kind == CustomSearchKind.CONTACTS_WA)
+                        ) {
+                            contactsAdapter.setData(results)
+                            noAppsView.setText(R.string.no_results)
+                            noAppsView.visibility = if (results.isEmpty()) View.VISIBLE else View.GONE
+                        }
+                    }
+                }
+            },
+            CONTACT_TOKEN,
+            SystemClock.uptimeMillis() + 120L
+        )
+    }
+
+    private fun launchContact(contact: ContactEntry) {
+        val active = activeSearch ?: return
+        when (active.kind) {
+            CustomSearchKind.CONTACTS_CALL -> startCall(contact.number)
+            CustomSearchKind.CONTACTS_WA -> openWhatsApp(contact.number)
+            else -> Unit
+        }
+    }
+
+    private fun startCall(number: String) {
+        val trimmed = number.trim()
+        if (trimmed.isEmpty()) return
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            pendingCallNumber = trimmed
+            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_CALL)
+            return
+        }
+        performCall(trimmed)
+    }
+
+    private fun performCall(number: String) {
+        closeSearch()
+        try {
+            startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+        } catch (_: Exception) {
+            performDial(number)
+        }
+    }
+
+    private fun performDial(number: String) {
+        if (searchOverlay.visibility == View.VISIBLE) closeSearch()
+        try {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun openWhatsApp(number: String) {
+        val digits = number.filter { it.isDigit() }
+        if (digits.isEmpty()) return
+        closeSearch()
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send?phone=$digits")))
+        } catch (_: Exception) {
+            openUrl("https://wa.me/$digits")
+        }
+    }
+
+    private fun clearSuggestionsAndCancel() {
+        suggestGeneration++
+        handler.removeCallbacksAndMessages(SUGGEST_TOKEN)
+        cancelPendingSuggestionConnection(forDestroy = false)
+        suggestions.clear()
+        suggestionsAdapter.notifyDataSetChanged()
+        suggestionsList.visibility = View.INVISIBLE
+    }
+
+    private fun scheduleSuggestions(query: String, ds: String? = null, custom: Boolean = false) {
         suggestGeneration++
         val generation = suggestGeneration
         cancelPendingSuggestionConnection(forDestroy = false)
@@ -1191,7 +1486,7 @@ class MainActivity : Activity() {
             return
         }
         handler.postAtTime(
-            { fetchSuggestions(trimmed, generation) },
+            { fetchSuggestions(trimmed, generation, ds, custom) },
             SUGGEST_TOKEN,
             SystemClock.uptimeMillis() + 180L
         )
@@ -1216,7 +1511,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchSuggestions(query: String, generation: Int) {
+    private fun fetchSuggestions(query: String, generation: Int, ds: String?, custom: Boolean) {
         if (destroyed || suggestWorker.isShutdown) return
         suggestWorker.execute {
             if (destroyed || generation != suggestGeneration) return@execute
@@ -1224,7 +1519,8 @@ class MainActivity : Activity() {
             var connection: HttpURLConnection? = null
             try {
                 val encoded = URLEncoder.encode(query, "UTF-8")
-                val url = URL("https://suggestqueries.google.com/complete/search?client=firefox&hl=en&q=$encoded")
+                val dsPart = if (ds.isNullOrEmpty()) "" else "&ds=$ds"
+                val url = URL("https://suggestqueries.google.com/complete/search?client=firefox&hl=en$dsPart&q=$encoded")
                 val opened = url.openConnection() as HttpURLConnection
                 connection = opened
                 suggestConnection.set(opened)
@@ -1255,12 +1551,24 @@ class MainActivity : Activity() {
             }
             if (destroyed) return@execute
             handler.post {
-                if (!destroyed && generation == suggestGeneration &&
-                    searchOverlay.visibility == View.VISIBLE
+                if (destroyed || generation != suggestGeneration ||
+                    searchOverlay.visibility != View.VISIBLE
                 ) {
-                    suggestions.clear()
-                    suggestions.addAll(result)
-                    suggestionsAdapter.notifyDataSetChanged()
+                    return@post
+                }
+                val validTarget = if (custom) {
+                    val kind = activeSearch?.kind
+                    kind == CustomSearchKind.YOUTUBE || kind == CustomSearchKind.YOUTUBE_MUSIC
+                } else {
+                    activeSearch == null
+                }
+                if (!validTarget) return@post
+                suggestions.clear()
+                suggestions.addAll(result)
+                suggestionsAdapter.notifyDataSetChanged()
+                if (custom) {
+                    if (result.isNotEmpty()) scrollListToBottom(searchAppsList, suggestionsAdapter)
+                } else {
                     suggestionsList.visibility = if (result.isEmpty()) View.INVISIBLE else View.VISIBLE
                     if (result.isNotEmpty()) scrollListToBottom(suggestionsList, suggestionsAdapter)
                 }
@@ -1284,10 +1592,14 @@ class MainActivity : Activity() {
     }
 
     private fun performWebSearch(rawQuery: String) {
+        val engine = Providers.searchEngine(Prefs.searchEngineId(this))
+        performSearchUrl(engine.url, rawQuery)
+    }
+
+    private fun performSearchUrl(template: String, rawQuery: String) {
         val query = rawQuery.trim()
         if (query.isEmpty()) return
-        val engine = Providers.searchEngine(Prefs.searchEngineId(this))
-        val url = engine.url.replace("{q}", URLEncoder.encode(query, "UTF-8"))
+        val url = template.replace("{q}", URLEncoder.encode(query, "UTF-8"))
         closeSearch()
         openUrl(url)
     }
@@ -1497,6 +1809,68 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun bindContactIcon(view: ImageView, contact: ContactEntry, sizeDp: Int) {
+        val px = UiUtil.dp(this, sizeDp)
+        val color = ContactsRepository.avatarColor(contact.name)
+        val photoUri = contact.photoUri
+        val cacheKey = if (photoUri != null) {
+            "contact:$photoUri@$px"
+        } else {
+            "letter:${contact.name}|$color@$px"
+        }
+        view.tag = cacheKey
+        val cached = circularIconCache.get(cacheKey)
+        if (cached != null) {
+            view.setImageBitmap(cached)
+            return
+        }
+        if (photoUri == null) {
+            val avatar = UiUtil.letterAvatar(contact.name, color, px, uiTypeface)
+            circularIconCache.put(cacheKey, avatar)
+            view.setImageBitmap(avatar)
+            return
+        }
+        view.setImageDrawable(null)
+        if (destroyed || iconWorker.isShutdown) return
+        val typeface = uiTypeface
+        iconWorker.execute {
+            if (destroyed) return@execute
+            val bitmap = loadContactBitmap(photoUri, contact.name, color, px, typeface)
+            if (destroyed) return@execute
+            handler.post {
+                if (destroyed) return@post
+                circularIconCache.put(cacheKey, bitmap)
+                if (view.tag == cacheKey) {
+                    view.setImageBitmap(bitmap)
+                }
+            }
+        }
+    }
+
+    private fun loadContactBitmap(
+        photoUri: String,
+        name: String,
+        color: Int,
+        px: Int,
+        typeface: Typeface
+    ): Bitmap {
+        val photo = try {
+            contentResolver.openInputStream(Uri.parse(photoUri))?.use { input ->
+                val bitmap = BitmapFactory.decodeStream(input)
+                if (bitmap != null) {
+                    UiUtil.circularIcon(BitmapDrawable(resources, bitmap), px)
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        }
+        return photo ?: UiUtil.letterAvatar(name, color, px, typeface)
+    }
+
     private fun releaseWallpaperBitmap() {
         loadedWallpaperUri = null
         if (::wallpaper.isInitialized) {
@@ -1594,6 +1968,43 @@ class MainActivity : Activity() {
         }
     }
 
+    private inner class ContactAdapter : BaseAdapter() {
+
+        private var data: List<ContactEntry> = emptyList()
+
+        fun setData(list: List<ContactEntry>) {
+            if (data == list) return
+            data = list
+            notifyDataSetChanged()
+        }
+
+        override fun getCount(): Int = data.size
+        override fun getItem(position: Int): Any = data[position]
+        override fun getItemId(position: Int): Long = data[position].number.hashCode().toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view: View
+            val holder: AppViewHolder
+            if (convertView == null) {
+                view = LayoutInflater.from(this@MainActivity)
+                    .inflate(R.layout.row_search_app, parent, false)
+                holder = AppViewHolder(
+                    view.findViewById(R.id.appName),
+                    view.findViewById(R.id.appIcon)
+                )
+                view.tag = holder
+            } else {
+                view = convertView
+                holder = view.tag as AppViewHolder
+            }
+            val contact = data[position]
+            holder.name.text = contact.name
+            holder.name.typeface = uiTypeface
+            bindContactIcon(holder.icon, contact, 24)
+            return view
+        }
+    }
+
     private class SuggestionViewHolder(val text: TextView, var currentValue: String = "")
 
     private inner class SuggestionAdapter : BaseAdapter() {
@@ -1629,6 +2040,9 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_ROLE = 1001
+        private const val REQ_CONTACTS = 1002
+        private const val REQ_CALL = 1003
         private val SUGGEST_TOKEN = Any()
+        private val CONTACT_TOKEN = Any()
     }
 }

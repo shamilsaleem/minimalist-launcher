@@ -50,13 +50,15 @@
             android:paddingEnd="16dp">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:id="@+id/searchLogo"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:alpha="0.8"
                 android:contentDescription="@null"
+                android:scaleType="centerInside"
                 android:src="@drawable/ic_search" />
 
-            <EditText
+            <com.minimalist.launcher.SearchEditText
                 android:id="@+id/searchInput"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -76,6 +78,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/aiButtonsRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"

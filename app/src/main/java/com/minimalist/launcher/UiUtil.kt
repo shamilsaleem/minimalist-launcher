@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -62,6 +63,23 @@ object UiUtil {
             paint.color = Color.rgb(48, 48, 48)
             canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
         }
+        return bitmap
+    }
+
+    fun letterAvatar(letter: String, color: Int, sizePx: Int, typeface: Typeface): Bitmap {
+        val size = max(sizePx, 1)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = color
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        paint.color = Color.WHITE
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = size * 0.5f
+        paint.typeface = typeface
+        val text = letter.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "?" }
+        val baseline = size / 2f - (paint.descent() + paint.ascent()) / 2f
+        canvas.drawText(text, size / 2f, baseline, paint)
         return bitmap
     }
 }
