@@ -1163,6 +1163,14 @@ class MainActivity : Activity() {
                 false
             }
         }
+        searchInput.onBackPressed = {
+            if (searchOverlay.visibility == View.VISIBLE) {
+                closeSearch()
+                true
+            } else {
+                false
+            }
+        }
         searchInput.setOnEditorActionListener { _, actionId, event ->
             val isSearch = actionId == EditorInfo.IME_ACTION_SEARCH ||
                 (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER)
@@ -1761,12 +1769,16 @@ class MainActivity : Activity() {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val roleManager = getSystemService(RoleManager::class.java)
-                roleManager.isRoleHeld(RoleManager.ROLE_HOME)
-            } else {
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                val resolved = packageManager.resolveActivity(intent, 0)
-                resolved?.activityInfo?.packageName == packageName
+                if (roleManager.isRoleHeld(RoleManager.ROLE_HOME)) return true
             }
+            // Some ROMs set the Home handler without reporting the role through
+            // RoleManager. Fall back to the system's resolved default handler.
+            @Suppress("DEPRECATION")
+            val resolved = packageManager.resolveActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                PackageManager.MATCH_DEFAULT_ONLY
+            )
+            resolved?.activityInfo?.packageName == packageName
         } catch (_: Exception) {
             false
         }

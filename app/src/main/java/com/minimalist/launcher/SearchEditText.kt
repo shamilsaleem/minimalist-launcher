@@ -16,6 +16,9 @@ class SearchEditText @JvmOverloads constructor(
 ) : EditText(context, attrs, defStyleAttr) {
 
     var onBackspaceAtStart: (() -> Boolean)? = null
+    var onBackPressed: (() -> Boolean)? = null
+
+    private var backDownHandled = false
 
     private fun handleBackspace(): Boolean {
         val editable: Editable? = text
@@ -28,6 +31,21 @@ class SearchEditText @JvmOverloads constructor(
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_DEL && handleBackspace()) return true
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (onBackPressed?.invoke() == true) {
+                    backDownHandled = true
+                    return true
+                }
+            } else if (event.action == KeyEvent.ACTION_UP && backDownHandled) {
+                backDownHandled = false
+                return true
+            }
+        }
+        return super.onKeyPreIme(keyCode, event)
     }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
