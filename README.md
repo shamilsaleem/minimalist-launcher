@@ -32,18 +32,25 @@ analytics, no tracking and no third party libraries.
   - `.yt ` searches YouTube with suggestions and enables the suggestion arrow.
   - `.ytm ` searches YouTube Music with suggestions and enables the arrow.
   - `.ai ` sends the query to the first configured AI provider.
-  Type `.` alone to see every shortcut with its icon and placeholder. Press
-  Backspace at the start of the field (or on an empty field) to remove the
-  shortcut and return to normal search and apps. Contact results show the
-  contact photo, or a colored circle with the first letter when no photo exists.
-  Shortcut search only runs when a known shortcut and a space are entered; all
-  other queries behave as normal search.
-- **Expenses** screen from Launcher Settings with the total expense at the top,
-  monthly totals, all entries, and edit/delete actions for each entry. Expenses
-  are stored locally on the device.
+  Type `.` to see every shortcut in a two-column grid with its icon and
+  `.prefix - name` label. Continue typing letters to filter shortcuts (for
+  example `.y` shows `.yt` and `.ytm`); if nothing matches, the field falls back
+  to normal search with Google suggestions above and app results below. After
+  adding an expense the launcher returns to the home screen. Press Backspace at
+  the start of the field (or on an empty field) to remove the shortcut and
+  return to normal search and apps. Contact results show the contact photo, or
+  a colored circle with the first letter when no photo exists. Shortcut search
+  only runs when a known shortcut and a space are entered; all other queries
+  behave as normal search.
+- **Expenses** app with a coin logo, available in All Apps and search as well
+  as from Launcher Settings, showing the total expense at the top, monthly
+  totals, all entries, and edit/delete actions for each entry. Expenses are
+  stored locally on the device.
 - **All Apps** screen, opened by swiping in either direction. Lists normal,
   cloned and work profile apps alphabetically. Special characters and digits
   come first, then A to Z. The app logo is shown circular on the right.
+  Launcher Settings and Expenses appear as apps with their logos and can be
+  found by searching in All Apps.
 - **Long press menu** for any app with Close, Uninstall, App info and the app's
   own launcher shortcuts.
 - **Launcher Settings** for clock format, clock and interface fonts, home

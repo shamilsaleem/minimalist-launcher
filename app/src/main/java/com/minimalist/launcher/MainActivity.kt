@@ -966,7 +966,7 @@ class MainActivity : Activity() {
 
     private fun launchHomeDoubleTap(): Boolean {
         val stored = Prefs.homeDoubleTapApp(this) ?: return false
-        val entry = findAppByKey(repo.getApps().filter { !it.isSettings }, stored)
+        val entry = findAppByKey(repo.getApps().filter { !it.isSpecial }, stored)
         if (entry == null) {
             Toast.makeText(this, R.string.app_not_found, Toast.LENGTH_SHORT).show()
         } else {
@@ -976,7 +976,7 @@ class MainActivity : Activity() {
     }
 
     private fun resolveShortcutEntry(slot: ShortcutSlot): AppEntry? {
-        val apps = repo.getApps().filter { !it.isSettings }
+        val apps = repo.getApps().filter { !it.isSpecial }
         val stored = Prefs.shortcut(this, slot.index)
         if (stored != null) {
             findAppByKey(apps, stored)?.let { return it }
@@ -1030,14 +1030,10 @@ class MainActivity : Activity() {
                 bottomMargin = UiUtil.dp(this@MainActivity, 12)
             }
         }
-        val settingsRow = footerRow(getString(R.string.launcher_settings), 16f, 0xFFFFFFFF.toInt()) {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
         val aboutRow = footerRow(getString(R.string.about), 14f, 0xB3FFFFFF.toInt()) {
             startActivity(Intent(this, AboutActivity::class.java))
         }
         container.addView(divider)
-        container.addView(settingsRow)
         container.addView(aboutRow)
         return container
     }
@@ -1056,7 +1052,7 @@ class MainActivity : Activity() {
 
     private fun updateAppsList() {
         val query = appsSearchInput.text.toString().trim()
-        val all = repo.getApps().filter { !it.isSettings }
+        val all = repo.getApps()
         val searching = query.isNotEmpty()
         val filtered = if (searching) all.filter { it.displayLabel().contains(query, true) } else all
         if (searching != allAppsBottomUp) {
@@ -1137,7 +1133,7 @@ class MainActivity : Activity() {
         searchAppsList.setOnItemClickListener { _, _, position, _ ->
             val active = activeSearch
             if (searchAppsList.adapter === shortcutAdapter) {
-                activateShortcut(shortcutAdapter.getItem(position) as CustomSearch, "")
+                Unit
             } else if (active == null) {
                 val entry = searchAppsAdapter.getItem(position) as AppEntry
                 closeSearch()
@@ -1225,8 +1221,9 @@ class MainActivity : Activity() {
     private fun handleSearchTextChanged(raw: String) {
         val active = activeSearch
         if (active == null) {
-            if (raw == ".") {
-                showShortcutList()
+            val shortcutMatches = SearchShortcuts.matching(raw)
+            if (shortcutMatches.isNotEmpty()) {
+                showShortcutList(shortcutMatches)
                 return
             }
             val parsed = SearchShortcuts.parse(raw)
@@ -1399,7 +1396,7 @@ class MainActivity : Activity() {
         if (activeSearch?.kind == CustomSearchKind.AI) updateSearchLogo()
     }
 
-    private fun showShortcutList() {
+    private fun showShortcutList(shortcuts: List<CustomSearch>) {
         clearSuggestionsAndCancel()
         contactsGeneration++
         handler.removeCallbacksAndMessages(CONTACT_TOKEN)
@@ -1407,7 +1404,7 @@ class MainActivity : Activity() {
         searchAppsAdapter.setData(emptyList())
         noAppsView.visibility = View.GONE
         searchAppsList.adapter = shortcutAdapter
-        shortcutAdapter.setData(SearchShortcuts.all)
+        shortcutAdapter.setData(shortcuts)
         updateSearchLogo()
         aiButtonsRow.visibility = View.VISIBLE
     }
@@ -1439,11 +1436,8 @@ class MainActivity : Activity() {
         }
         ExpenseRepository.addExpense(this, cents)
         Toast.makeText(this, R.string.expense_added, Toast.LENGTH_SHORT).show()
-        suppressSearchWatcher = true
-        searchInput.setText("")
-        searchInput.setSelection(0)
-        suppressSearchWatcher = false
-        noAppsView.visibility = View.GONE
+        closeSearch()
+        showHome()
     }
 
     private fun updateSearchResults() {
@@ -1727,7 +1721,7 @@ class MainActivity : Activity() {
     // ----------------------------------------------------------- app menu
 
     private fun showAppMenu(entry: AppEntry) {
-        if (entry.isSettings) return
+        if (entry.isSpecial) return
         appMenuDialog?.dismiss()
         appMenuDialog = null
         val shortcuts = repo.shortcuts(entry)
@@ -2083,6 +2077,15 @@ class MainActivity : Activity() {
         }
     }
 
+    private class ShortcutGridView(
+        val left: View,
+        val leftIcon: ImageView,
+        val leftLabel: TextView,
+        val right: View,
+        val rightIcon: ImageView,
+        val rightLabel: TextView
+    )
+
     private inner class ShortcutAdapter : BaseAdapter() {
 
         private var data: List<CustomSearch> = emptyList()
@@ -2093,30 +2096,50 @@ class MainActivity : Activity() {
             notifyDataSetChanged()
         }
 
-        override fun getCount(): Int = data.size
-        override fun getItem(position: Int): Any = data[position]
-        override fun getItemId(position: Int): Long = data[position].id.hashCode().toLong()
+        override fun getCount(): Int = (data.size + 1) / 2
+        override fun getItem(position: Int): Any = data[position * 2]
+        override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val view: View
-            val holder: AppViewHolder
+            val holder: ShortcutGridView
             if (convertView == null) {
                 view = LayoutInflater.from(this@MainActivity)
-                    .inflate(R.layout.row_search_app, parent, false)
-                holder = AppViewHolder(
-                    view.findViewById(R.id.appName),
-                    view.findViewById(R.id.appIcon)
+                    .inflate(R.layout.row_shortcut_grid, parent, false)
+                holder = ShortcutGridView(
+                    view.findViewById(R.id.shortcutLeft),
+                    view.findViewById(R.id.shortcutLeftIcon),
+                    view.findViewById(R.id.shortcutLeftLabel),
+                    view.findViewById(R.id.shortcutRight),
+                    view.findViewById(R.id.shortcutRightIcon),
+                    view.findViewById(R.id.shortcutRightLabel)
                 )
                 view.tag = holder
             } else {
                 view = convertView
-                holder = view.tag as AppViewHolder
+                holder = view.tag as ShortcutGridView
             }
-            val shortcut = data[position]
-            holder.name.text = getString(shortcut.hintRes)
-            holder.name.typeface = uiTypeface
-            bindShortcutIcon(holder.icon, shortcut, 24)
+            bindShortcutCell(holder.left, holder.leftIcon, holder.leftLabel, data.getOrNull(position * 2))
+            bindShortcutCell(holder.right, holder.rightIcon, holder.rightLabel, data.getOrNull(position * 2 + 1))
             return view
+        }
+
+        private fun bindShortcutCell(
+            cell: View,
+            icon: ImageView,
+            label: TextView,
+            shortcut: CustomSearch?
+        ) {
+            if (shortcut == null) {
+                cell.visibility = View.INVISIBLE
+                cell.setOnClickListener(null)
+                return
+            }
+            cell.visibility = View.VISIBLE
+            label.text = "${shortcut.prefix} - ${getString(shortcut.hintRes)}"
+            label.typeface = uiTypeface
+            bindShortcutIcon(icon, shortcut, 22)
+            cell.setOnClickListener { activateShortcut(shortcut, "") }
         }
     }
 

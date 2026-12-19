@@ -10,9 +10,13 @@ data class AppEntry(
     val activityName: String,
     val user: UserHandle,
     val isSettings: Boolean = false,
+    val isExpenses: Boolean = false,
+    val iconRes: Int? = null,
     val profileTag: String? = null
 ) {
     val component: ComponentName get() = ComponentName(packageName, activityName)
+
+    val isSpecial: Boolean get() = isSettings || isExpenses
 
     /** Stable identity including the profile the app runs in. */
     val key: String get() = "$packageName/$activityName@${user.hashCode()}"

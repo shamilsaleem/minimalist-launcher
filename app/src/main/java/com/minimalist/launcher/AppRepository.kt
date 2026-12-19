@@ -164,14 +164,25 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
             // Keep the LauncherApps result if the fallback is unavailable.
         }
 
-        // Launcher Settings behaves like an app in search results.
+        // Launcher Settings and Expenses behave like apps in the app list and search.
         result.add(
             AppEntry(
                 label = appContext.getString(R.string.launcher_settings),
                 packageName = ownPackage,
                 activityName = SettingsActivity::class.java.name,
                 user = currentUser,
-                isSettings = true
+                isSettings = true,
+                iconRes = R.drawable.ic_settings_logo
+            )
+        )
+        result.add(
+            AppEntry(
+                label = appContext.getString(R.string.expenses),
+                packageName = ownPackage,
+                activityName = ExpensesActivity::class.java.name,
+                user = currentUser,
+                isExpenses = true,
+                iconRes = R.drawable.ic_expense_logo
             )
         )
         result.sortWith(APP_ORDER)
@@ -180,7 +191,7 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
 
     /** Loads the app's badged icon on demand so all drawables are not kept in memory. */
     fun loadIcon(entry: AppEntry): Drawable? {
-        if (entry.isSettings) return null
+        entry.iconRes?.let { return appContext.getDrawable(it) }
         val density = appContext.resources.displayMetrics.densityDpi
         try {
             for (info in launcherApps.getActivityList(entry.packageName, entry.user)) {
@@ -206,6 +217,10 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
             context.startActivity(Intent(context, SettingsActivity::class.java))
             return
         }
+        if (entry.isExpenses) {
+            context.startActivity(Intent(context, ExpensesActivity::class.java))
+            return
+        }
         try {
             launcherApps.startMainActivity(entry.component, entry.user, null, null)
         } catch (_: Exception) {
@@ -222,6 +237,7 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
     }
 
     fun uninstall(context: Context, entry: AppEntry) {
+        if (entry.isSpecial) return
         val uri = Uri.fromParts("package", entry.packageName, null)
         val intents = listOf(
             Intent(Intent.ACTION_DELETE, uri),
@@ -257,7 +273,7 @@ class AppRepository private constructor(context: Context) : android.content.pm.L
     }
 
     fun shortcuts(entry: AppEntry): List<ShortcutInfo> {
-        if (entry.isSettings) return emptyList()
+        if (entry.isSpecial) return emptyList()
         return try {
             val query = android.content.pm.LauncherApps.ShortcutQuery()
                 .setPackage(entry.packageName)

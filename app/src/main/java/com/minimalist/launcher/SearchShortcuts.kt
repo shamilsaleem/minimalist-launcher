@@ -55,6 +55,12 @@ object SearchShortcuts {
         )
     )
 
+    fun matching(query: String): List<CustomSearch> {
+        if (!query.startsWith(".") || query.any { it.isWhitespace() }) return emptyList()
+        val lower = query.lowercase(Locale.ROOT)
+        return all.filter { it.prefix.startsWith(lower) }
+    }
+
     fun parse(text: String): Pair<CustomSearch, String>? {
         if (!text.startsWith(".")) return null
         val space = text.indexOf(' ')

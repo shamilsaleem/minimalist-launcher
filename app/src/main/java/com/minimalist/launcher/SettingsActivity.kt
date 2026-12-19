@@ -74,7 +74,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshRows() {
-        currentApps = repo.getApps().filter { !it.isSettings }
+        currentApps = repo.getApps().filter { !it.isSpecial }
         for (updater in rowUpdaters) updater()
         applyFont()
     }
@@ -82,7 +82,7 @@ class SettingsActivity : Activity() {
     private fun buildRows() {
         container.removeAllViews()
         rowUpdaters.clear()
-        currentApps = repo.getApps().filter { !it.isSettings }
+        currentApps = repo.getApps().filter { !it.isSpecial }
 
         addRow(
             getString(R.string.clock_format),
