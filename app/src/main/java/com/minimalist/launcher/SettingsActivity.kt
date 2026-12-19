@@ -159,6 +159,13 @@ class SettingsActivity : Activity() {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }
 
+        addRow(
+            getString(R.string.expenses),
+            { ExpenseRepository.formatCents(ExpenseRepository.totalCents(this)) }
+        ) {
+            startActivity(Intent(this, ExpensesActivity::class.java))
+        }
+
         addRow(getString(R.string.about), { "" }) {
             startActivity(Intent(this, AboutActivity::class.java))
         }

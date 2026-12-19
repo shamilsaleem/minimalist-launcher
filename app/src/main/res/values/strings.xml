@@ -7,6 +7,7 @@
     <string name="search_hint_whatsapp">Open WhatsApp</string>
     <string name="search_hint_youtube">Search YouTube</string>
     <string name="search_hint_ytmusic">Search YT Music</string>
+    <string name="search_hint_expense">Add an expense</string>
     <string name="search_hint_ai">Ask AI</string>
     <string name="back">Back</string>
     <string name="use_suggestion">Use suggestion</string>
@@ -20,6 +21,17 @@
     <string name="github_handle">GitHub  @shamilsaleem</string>
     <string name="no_apps">No apps</string>
     <string name="no_results">No results</string>
+    <string name="expenses">Expenses</string>
+    <string name="total_expense">Total expense</string>
+    <string name="monthly_expenses">Monthly expenses</string>
+    <string name="expense_entries">Entries</string>
+    <string name="no_expenses">No expenses yet</string>
+    <string name="expense_added">Expense added</string>
+    <string name="expense_invalid">Enter a valid amount</string>
+    <string name="expense_add_hint">Press search to add %1$s</string>
+    <string name="edit_expense">Edit expense</string>
+    <string name="delete">Delete</string>
+    <string name="expense_amount_hint">Amount</string>
     <string name="set_default_launcher">Set as default launcher</string>
     <string name="set_default_message">Make Minimalist Launcher your home app to use it as your launcher.</string>
     <string name="set">Set</string>

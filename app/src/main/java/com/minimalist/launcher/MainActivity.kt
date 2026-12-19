@@ -29,6 +29,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
@@ -97,6 +98,7 @@ class MainActivity : Activity() {
     private lateinit var searchAppsList: ListView
     private lateinit var searchAppsAdapter: AppAdapter
     private lateinit var contactsAdapter: ContactAdapter
+    private lateinit var shortcutAdapter: ShortcutAdapter
     private lateinit var noAppsView: TextView
     private lateinit var aiButtonsRow: View
 
@@ -219,6 +221,12 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context, intent: Intent?) {
             when (intent?.action) {
                 AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> updateAlarm()
+                Intent.ACTION_SCREEN_OFF -> {
+                    if (searchOverlay.visibility == View.VISIBLE) {
+                        closeSearch()
+                        showHome()
+                    }
+                }
                 else -> {
                     updateClockAndDate()
                     updateAdanTimes()
@@ -264,6 +272,7 @@ class MainActivity : Activity() {
         searchAppsList = findViewById(R.id.searchAppsList)
         searchAppsAdapter = AppAdapter(searchStyle = true)
         contactsAdapter = ContactAdapter()
+        shortcutAdapter = ShortcutAdapter()
         suggestionsAdapter = SuggestionAdapter()
         aiButtonsRow = findViewById(R.id.aiButtonsRow)
 
@@ -391,6 +400,13 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         unregisterTimeReceiver()
+        if (!isChangingConfigurations && searchOverlay.visibility == View.VISIBLE) {
+            val powerManager = getSystemService(PowerManager::class.java)
+            if (!powerManager.isInteractive) {
+                closeSearch()
+                showHome()
+            }
+        }
         clearInputFocus()
         hideKeyboard()
     }
@@ -446,6 +462,7 @@ class MainActivity : Activity() {
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_DATE_CHANGED)
             addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+            addAction(Intent.ACTION_SCREEN_OFF)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(timeReceiver, filter, RECEIVER_NOT_EXPORTED)
@@ -1119,7 +1136,9 @@ class MainActivity : Activity() {
         searchAppsList.adapter = searchAppsAdapter
         searchAppsList.setOnItemClickListener { _, _, position, _ ->
             val active = activeSearch
-            if (active == null) {
+            if (searchAppsList.adapter === shortcutAdapter) {
+                activateShortcut(shortcutAdapter.getItem(position) as CustomSearch, "")
+            } else if (active == null) {
                 val entry = searchAppsAdapter.getItem(position) as AppEntry
                 closeSearch()
                 repo.launch(this, entry)
@@ -1132,12 +1151,12 @@ class MainActivity : Activity() {
                         val query = suggestionsAdapter.getItem(position) as String
                         performSearchUrl(active.searchUrl.orEmpty(), query)
                     }
-                    CustomSearchKind.AI -> Unit
+                    CustomSearchKind.EXPENSE, CustomSearchKind.AI -> Unit
                 }
             }
         }
         searchAppsList.setOnItemLongClickListener { _, _, position, _ ->
-            if (activeSearch != null) {
+            if (activeSearch != null || searchAppsList.adapter === shortcutAdapter) {
                 false
             } else {
                 showAppMenu(searchAppsAdapter.getItem(position) as AppEntry)
@@ -1186,6 +1205,9 @@ class MainActivity : Activity() {
                     CustomSearchKind.AI -> {
                         openAi(Providers.aiProvider(Prefs.aiOneId(this)), searchInput.text.toString())
                     }
+                    CustomSearchKind.EXPENSE -> {
+                        addExpenseFromSearch(searchInput.text.toString())
+                    }
                     CustomSearchKind.CONTACTS_CALL, CustomSearchKind.CONTACTS_WA -> Unit
                 }
             }
@@ -1203,6 +1225,10 @@ class MainActivity : Activity() {
     private fun handleSearchTextChanged(raw: String) {
         val active = activeSearch
         if (active == null) {
+            if (raw == ".") {
+                showShortcutList()
+                return
+            }
             val parsed = SearchShortcuts.parse(raw)
             if (parsed != null) {
                 activateShortcut(parsed.first, parsed.second)
@@ -1215,6 +1241,9 @@ class MainActivity : Activity() {
         when (active.kind) {
             CustomSearchKind.CONTACTS_CALL, CustomSearchKind.CONTACTS_WA -> {
                 updateContactResults(raw)
+            }
+            CustomSearchKind.EXPENSE -> {
+                handleExpenseInput(raw)
             }
             CustomSearchKind.YOUTUBE, CustomSearchKind.YOUTUBE_MUSIC -> {
                 scheduleSuggestions(raw, ds = "yt", custom = true)
@@ -1256,6 +1285,11 @@ class MainActivity : Activity() {
                 suggestionsAdapter.notifyDataSetChanged()
                 scheduleSuggestions(initialQuery, ds = "yt", custom = true)
             }
+            CustomSearchKind.EXPENSE -> {
+                searchAppsList.adapter = searchAppsAdapter
+                searchAppsAdapter.setData(emptyList())
+                handleExpenseInput(initialQuery)
+            }
             CustomSearchKind.AI -> {
                 searchAppsList.adapter = searchAppsAdapter
                 searchAppsAdapter.setData(emptyList())
@@ -1290,15 +1324,7 @@ class MainActivity : Activity() {
             searchLogo.alpha = 0.8f
             return
         }
-        searchInput.setHint(
-            when (active.kind) {
-                CustomSearchKind.CONTACTS_CALL -> R.string.search_hint_call
-                CustomSearchKind.CONTACTS_WA -> R.string.search_hint_whatsapp
-                CustomSearchKind.YOUTUBE -> R.string.search_hint_youtube
-                CustomSearchKind.YOUTUBE_MUSIC -> R.string.search_hint_ytmusic
-                CustomSearchKind.AI -> R.string.search_hint_ai
-            }
-        )
+        searchInput.setHint(active.hintRes)
         val iconRes = if (active.kind == CustomSearchKind.AI) {
             Providers.aiProvider(Prefs.aiOneId(this)).iconRes
         } else {
@@ -1371,6 +1397,53 @@ class MainActivity : Activity() {
         aiIcon2.setImageResource(second.iconRes)
         aiLabel2.text = second.name
         if (activeSearch?.kind == CustomSearchKind.AI) updateSearchLogo()
+    }
+
+    private fun showShortcutList() {
+        clearSuggestionsAndCancel()
+        contactsGeneration++
+        handler.removeCallbacksAndMessages(CONTACT_TOKEN)
+        contactsAdapter.setData(emptyList())
+        searchAppsAdapter.setData(emptyList())
+        noAppsView.visibility = View.GONE
+        searchAppsList.adapter = shortcutAdapter
+        shortcutAdapter.setData(SearchShortcuts.all)
+        updateSearchLogo()
+        aiButtonsRow.visibility = View.VISIBLE
+    }
+
+    private fun handleExpenseInput(raw: String) {
+        val query = raw.trim()
+        if (query.isEmpty()) {
+            noAppsView.visibility = View.GONE
+            return
+        }
+        val cents = ExpenseRepository.parseAmountToCents(query)
+        if (cents == null) {
+            noAppsView.setText(R.string.expense_invalid)
+            noAppsView.visibility = View.VISIBLE
+            return
+        }
+        noAppsView.setText(
+            getString(R.string.expense_add_hint, ExpenseRepository.formatCents(cents))
+        )
+        noAppsView.visibility = View.VISIBLE
+        if (raw.last().isWhitespace()) addExpenseFromSearch(query)
+    }
+
+    private fun addExpenseFromSearch(raw: String) {
+        val cents = ExpenseRepository.parseAmountToCents(raw)
+        if (cents == null) {
+            Toast.makeText(this, R.string.expense_invalid, Toast.LENGTH_SHORT).show()
+            return
+        }
+        ExpenseRepository.addExpense(this, cents)
+        Toast.makeText(this, R.string.expense_added, Toast.LENGTH_SHORT).show()
+        suppressSearchWatcher = true
+        searchInput.setText("")
+        searchInput.setSelection(0)
+        suppressSearchWatcher = false
+        noAppsView.visibility = View.GONE
     }
 
     private fun updateSearchResults() {
@@ -1810,6 +1883,9 @@ class MainActivity : Activity() {
         val px = UiUtil.dp(this, sizeDp)
         val cacheKey = "${entry.key}@$px"
         view.tag = cacheKey
+        view.background = null
+        view.backgroundTintList = null
+        view.setPadding(0, 0, 0, 0)
         val cached = circularIconCache.get(cacheKey)
         if (cached != null) {
             view.setImageBitmap(cached)
@@ -1841,6 +1917,9 @@ class MainActivity : Activity() {
             "letter:${contact.name}|$color@$px"
         }
         view.tag = cacheKey
+        view.background = null
+        view.backgroundTintList = null
+        view.setPadding(0, 0, 0, 0)
         val cached = circularIconCache.get(cacheKey)
         if (cached != null) {
             view.setImageBitmap(cached)
@@ -1891,6 +1970,20 @@ class MainActivity : Activity() {
             null
         }
         return photo ?: UiUtil.letterAvatar(name, color, px, typeface)
+    }
+
+    private fun bindShortcutIcon(view: ImageView, shortcut: CustomSearch, sizeDp: Int) {
+        val iconRes = if (shortcut.kind == CustomSearchKind.AI) {
+            Providers.aiProvider(Prefs.aiOneId(this)).iconRes
+        } else {
+            shortcut.iconRes
+        }
+        val pad = UiUtil.dp(this, 4)
+        view.setImageResource(iconRes)
+        view.setBackgroundResource(R.drawable.bg_search_logo)
+        view.backgroundTintList = ColorStateList.valueOf(shortcut.logoColor)
+        view.setPadding(pad, pad, pad, pad)
+        view.scaleType = ImageView.ScaleType.CENTER_INSIDE
     }
 
     private fun releaseWallpaperBitmap() {
@@ -1986,6 +2079,43 @@ class MainActivity : Activity() {
             holder.name.text = entry.displayLabel()
             holder.name.typeface = uiTypeface
             bindAppIcon(holder.icon, entry, if (searchStyle) 24 else 30)
+            return view
+        }
+    }
+
+    private inner class ShortcutAdapter : BaseAdapter() {
+
+        private var data: List<CustomSearch> = emptyList()
+
+        fun setData(list: List<CustomSearch>) {
+            if (data == list) return
+            data = list
+            notifyDataSetChanged()
+        }
+
+        override fun getCount(): Int = data.size
+        override fun getItem(position: Int): Any = data[position]
+        override fun getItemId(position: Int): Long = data[position].id.hashCode().toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view: View
+            val holder: AppViewHolder
+            if (convertView == null) {
+                view = LayoutInflater.from(this@MainActivity)
+                    .inflate(R.layout.row_search_app, parent, false)
+                holder = AppViewHolder(
+                    view.findViewById(R.id.appName),
+                    view.findViewById(R.id.appIcon)
+                )
+                view.tag = holder
+            } else {
+                view = convertView
+                holder = view.tag as AppViewHolder
+            }
+            val shortcut = data[position]
+            holder.name.text = getString(shortcut.hintRes)
+            holder.name.typeface = uiTypeface
+            bindShortcutIcon(holder.icon, shortcut, 24)
             return view
         }
     }

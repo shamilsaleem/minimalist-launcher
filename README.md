@@ -25,16 +25,22 @@ analytics, no tracking and no third party libraries.
 - **Custom search shortcuts** in the search field. Type a shortcut followed by a
   space to switch the search mode; the lens icon becomes a circular shortcut
   logo, AI buttons hide, and the placeholder changes to match:
-  - `.call ` searches contacts and calls the selected contact.
+  - `.cl ` searches contacts and calls the selected contact.
   - `.wa ` searches contacts and opens the selected contact in WhatsApp.
+  - `.ex ` tracks expenses; `.ex 100` adds an expense (Space or the keyboard
+    Search action saves it).
   - `.yt ` searches YouTube with suggestions and enables the suggestion arrow.
   - `.ytm ` searches YouTube Music with suggestions and enables the arrow.
   - `.ai ` sends the query to the first configured AI provider.
-  Press Backspace at the start of the field (or on an empty field) to remove the
+  Type `.` alone to see every shortcut with its icon and placeholder. Press
+  Backspace at the start of the field (or on an empty field) to remove the
   shortcut and return to normal search and apps. Contact results show the
   contact photo, or a colored circle with the first letter when no photo exists.
   Shortcut search only runs when a known shortcut and a space are entered; all
   other queries behave as normal search.
+- **Expenses** screen from Launcher Settings with the total expense at the top,
+  monthly totals, all entries, and edit/delete actions for each entry. Expenses
+  are stored locally on the device.
 - **All Apps** screen, opened by swiping in either direction. Lists normal,
   cloned and work profile apps alphabetically. Special characters and digits
   come first, then A to Z. The app logo is shown circular on the right.
@@ -115,9 +121,11 @@ app/src/main/java/com/minimalist/launcher/
   AppEntry.kt            An installed activity
   UiUtil.kt              Fonts, dp helper, circular icon cropping, letter avatars
   MaxHeightListView.kt   Bounded list used by the search overlay
-  SearchShortcuts.kt     Custom .call/.wa/.yt/.ytm/.ai shortcut definitions
+  SearchShortcuts.kt     Custom .cl/.wa/.ex/.yt/.ytm/.ai shortcut definitions
   SearchEditText.kt      Search field with Backspace-at-start handling
   Contacts.kt            On-device contacts query and avatar colors
+  ExpensesActivity.kt    Expense totals, monthly summary and entry editing
+  ExpenseRepository.kt   Local expense storage and amount parsing
 ```
 
 ## Privacy
@@ -128,10 +136,11 @@ app/src/main/java/com/minimalist/launcher/
   and the optional annual Adan timetable fetch from `api.azantimes.in` when an
   Adan location is configured (cached locally for the year; no request is made
   when set to None).
-- Contacts are read on-device only for `.call` and `.wa` searches after
+- Contacts are read on-device only for `.cl` and `.wa` searches after
   Contacts permission is granted. Calling a contact uses the Phone permission;
   if it is not granted, the dialer is opened instead. Nothing is uploaded.
-- No data is collected or shared. Settings stay in local `SharedPreferences`.
+- No data is collected or shared. Settings and expenses stay in local
+  `SharedPreferences`.
 
 ## Fonts
 
