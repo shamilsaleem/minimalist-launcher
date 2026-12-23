@@ -6,7 +6,6 @@ import android.app.Activity
 import android.app.AlarmManager
 import android.app.Dialog
 import android.app.AppOpsManager
-import android.app.role.RoleManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
@@ -1814,42 +1813,19 @@ class MainActivity : Activity() {
     }
 
     private fun requestDefaultLauncher() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val request = DefaultLauncher.roleRequestIntent(this)
+        if (request != null) {
             try {
-                val roleManager = getSystemService(RoleManager::class.java)
-                if (roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                    startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME), REQ_ROLE)
-                    return
-                }
+                startActivityForResult(request, REQ_ROLE)
+                return
             } catch (_: Exception) {
                 // Fall through to the home settings screen.
             }
         }
-        try {
-            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-        } catch (_: Exception) {
-            // Nothing else we can do.
-        }
+        DefaultLauncher.openHomeSettings(this)
     }
 
-    private fun isDefaultLauncher(): Boolean {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val roleManager = getSystemService(RoleManager::class.java)
-                if (roleManager.isRoleHeld(RoleManager.ROLE_HOME)) return true
-            }
-            // Some ROMs set the Home handler without reporting the role through
-            // RoleManager. Fall back to the system's resolved default handler.
-            @Suppress("DEPRECATION")
-            val resolved = packageManager.resolveActivity(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
-                PackageManager.MATCH_DEFAULT_ONLY
-            )
-            resolved?.activityInfo?.packageName == packageName
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun isDefaultLauncher(): Boolean = DefaultLauncher.isDefault(this)
 
     private fun maybeAskForUsageAccess() {
         if (hasUsageAccess()) {

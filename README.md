@@ -128,6 +128,7 @@ app/src/main/java/com/minimalist/launcher/
   AppEntry.kt            An installed activity
   UiUtil.kt              Fonts, dp helper, circular icon cropping, letter avatars
   MaxHeightListView.kt   Bounded list used by the search overlay
+  DefaultLauncher.kt     Default home role detection and Settings fallback
   SearchShortcuts.kt     Custom .cl/.wa/.ex/.yt/.ytm/.ai shortcut definitions
   SearchEditText.kt      Search field with Backspace-at-start handling
   Contacts.kt            On-device contacts query and avatar colors

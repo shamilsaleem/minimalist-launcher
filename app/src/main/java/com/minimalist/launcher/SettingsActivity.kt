@@ -3,7 +3,6 @@ package com.minimalist.launcher
 import android.app.Activity
 import android.app.AppOpsManager
 import android.app.Dialog
-import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -150,7 +149,13 @@ class SettingsActivity : Activity() {
         addRow(
             getString(R.string.default_launcher_setting),
             { getString(if (isDefaultLauncher()) R.string.set else R.string.not_set) }
-        ) { requestDefaultLauncher() }
+        ) {
+            if (isDefaultLauncher()) {
+                DefaultLauncher.openHomeSettings(this)
+            } else {
+                requestDefaultLauncher()
+            }
+        }
 
         addRow(
             getString(R.string.usage_access_setting),
@@ -422,36 +427,19 @@ class SettingsActivity : Activity() {
     }
 
     private fun requestDefaultLauncher() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val request = DefaultLauncher.roleRequestIntent(this)
+        if (request != null) {
             try {
-                val roleManager = getSystemService(RoleManager::class.java)
-                if (roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                    startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
-                    return
-                }
+                startActivity(request)
+                return
             } catch (_: Exception) {
-                // Fall through.
+                // Fall through to the home settings screen.
             }
         }
-        try {
-            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-        } catch (_: Exception) {
-            // Nothing else we can do.
-        }
+        DefaultLauncher.openHomeSettings(this)
     }
 
-    private fun isDefaultLauncher(): Boolean {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
-            } else {
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName == packageName
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun isDefaultLauncher(): Boolean = DefaultLauncher.isDefault(this)
 
     private fun hasUsageAccess(): Boolean {
         return try {
