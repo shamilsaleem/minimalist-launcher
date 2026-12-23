@@ -13,6 +13,7 @@
     <string name="use_suggestion">Use suggestion</string>
     <string name="launcher_settings">Launcher Settings</string>
     <string name="about">About</string>
+    <string name="version_format">Version %1$s</string>
     <string name="about_description">A lightweight, fast, open source Android launcher built with native Android only.</string>
     <string name="developer">Developer</string>
     <string name="developer_name">Shamil Saleem</string>
